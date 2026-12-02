@@ -267,7 +267,7 @@ fn valid_document(role: &str) -> String {
         _ => panic!("Unknown test role"),
     };
     format!(
-        "+++\nreviewed = \"2026-01-01\"\n+++\n# Content\n\n## Summary\n\nInvalid syntax `load(\"res://missing.tres\")` is documentation, not runtime source.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `project.godot` | Project settings. |\n\n{sections}\n## Related Documents\n\n- [Project](README.md).\n"
+        "+++\nreviewed = \"2026-01-01\"\n+++\n# Content\n\n## Summary\n\nInvalid syntax `load(\"res://missing.tres\")` is documentation, not runtime source.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `project.godot` | Project settings. |\n\n{sections}\n## Related Documents\n\n- [Project](#summary).\n"
     )
 }
 

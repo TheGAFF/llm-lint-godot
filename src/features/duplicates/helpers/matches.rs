@@ -5,8 +5,9 @@ use crate::{
     },
     shared::models::{Function, Source, Token},
 };
+use rayon::prelude::*;
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     hash::{Hash, Hasher},
 };
 
@@ -21,10 +22,22 @@ pub(super) fn candidates(
     exceptions: &[DuplicateException],
 ) -> Vec<Match> {
     let scope = Scope::new(units, targets, exceptions);
-    let mut output = fragments(units, settings, false, scope.as_ref());
-    output.extend(fragments(units, settings, true, scope.as_ref()));
+    let (mut output, renamed) = rayon::join(
+        || fragments(units, settings, false, scope.as_ref()),
+        || fragments(units, settings, true, scope.as_ref()),
+    );
+    output.extend(renamed);
     append_similar(units, settings, scope.as_ref(), &mut output);
     output
+}
+
+struct SimilarContext<'a, 'b> {
+    units: &'a [(&'a Source, &'a Function)],
+    settings: &'a DuplicateSettings,
+    pairs: BTreeSet<(usize, usize)>,
+    eligible: Vec<usize>,
+    shapes: Vec<Shape>,
+    partners: Option<scope::Partners<'b>>,
 }
 
 fn append_similar(
@@ -48,43 +61,98 @@ fn append_similar(
         .map(|(_, f)| Shape::new(&f.shape, &mut symbols))
         .collect();
     let partners = scope.map(|scope| scope.partners(&eligible));
-    let mut merged = Vec::new();
-    for (index, &left) in eligible.iter().enumerate() {
-        let all_after = &eligible[index + 1..];
-        let partners = match &partners {
-            Some(partners) => partners.after(left, all_after, &mut merged),
-            None => all_after,
-        };
-        for &right in partners {
-            if overlapping(units[left], units[right]) {
-                continue;
-            }
-            if pairs.contains(&(left, right)) {
-                continue;
-            }
-            let total = shapes[left].total + shapes[right].total;
-            if total > 0
-                && 2.0 * shapes[left].total.min(shapes[right].total) as f64 / (total as f64)
-                    < settings.similarity
-            {
-                continue;
-            }
-            let similarity = similarity(&shapes[left], &shapes[right]);
-            if similarity >= settings.similarity
-                && semantic::compatible(units[left].1, units[right].1, settings.similarity)
-            {
-                output.push(Match {
-                    left,
-                    right,
-                    left_start: 0,
-                    right_start: 0,
-                    length: 0,
-                    kind: "similar",
-                    similarity: Some(similarity),
-                });
-            }
+    let context = SimilarContext {
+        units,
+        settings,
+        pairs,
+        eligible,
+        shapes,
+        partners,
+    };
+    let per_left: Vec<Vec<Match>> = context
+        .eligible
+        .par_iter()
+        .enumerate()
+        .map_init(Vec::new, |merged, (index, &left)| {
+            similar_for_left(&context, index, left, merged)
+        })
+        .collect();
+    for matches in per_left {
+        output.extend(matches);
+    }
+}
+
+fn similar_for_left(
+    context: &SimilarContext<'_, '_>,
+    index: usize,
+    left: usize,
+    merged: &mut Vec<usize>,
+) -> Vec<Match> {
+    let all_after = &context.eligible[index + 1..];
+    let partners = match &context.partners {
+        Some(partners) => partners.after(left, all_after, merged),
+        None => all_after,
+    };
+    let mut found = Vec::new();
+    for &right in partners {
+        if overlapping(context.units[left], context.units[right])
+            || context.pairs.contains(&(left, right))
+        {
+            continue;
+        }
+        let total = context.shapes[left].total + context.shapes[right].total;
+        if total > 0
+            && 2.0 * context.shapes[left].total.min(context.shapes[right].total) as f64
+                / (total as f64)
+                < context.settings.similarity
+        {
+            continue;
+        }
+        let score = similarity(&context.shapes[left], &context.shapes[right]);
+        if score >= context.settings.similarity
+            && semantic::compatible(
+                context.units[left].1,
+                context.units[right].1,
+                context.settings.similarity,
+            )
+        {
+            found.push(Match {
+                left,
+                right,
+                left_start: 0,
+                right_start: 0,
+                length: 0,
+                kind: "similar",
+                similarity: Some(score),
+            });
         }
     }
+    found
+}
+
+const ROLLING_BASE: u64 = 0x9e37_79b9_7f4a_7c15;
+
+fn advance_rolling(rolling: u64, hashes: &[u64], start: usize, size: usize, high_pow: u64) -> u64 {
+    hashes.get(start + size).map_or(rolling, |&entering| {
+        rolling
+            .wrapping_sub(hashes[start].wrapping_mul(high_pow))
+            .wrapping_mul(ROLLING_BASE)
+            .wrapping_add(entering)
+    })
+}
+
+fn token_hash(token: &Token) -> u64 {
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    token.kind.hash(&mut hash);
+    1_u8.hash(&mut hash);
+    token.text.hash(&mut hash);
+    hash.finish()
+}
+
+fn kind_hash(kind: &'static str) -> u64 {
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    kind.hash(&mut hash);
+    hash.finish()
 }
 
 fn fragments(
@@ -94,17 +162,38 @@ fn fragments(
     scope: Option<&Scope>,
 ) -> Vec<Match> {
     let size = settings.warning_tokens;
+    let high_pow = ROLLING_BASE.wrapping_pow((size.saturating_sub(1)) as u32);
     let mut windows: HashMap<u64, Vec<(usize, usize)>> = HashMap::new();
     let mut bindings = HashMap::new();
     let mut output = Vec::new();
-    let mut seen = BTreeSet::new();
-    let mut coverage: BTreeMap<(usize, usize), Vec<Match>> = BTreeMap::new();
+    let mut seen = HashSet::new();
+    let mut coverage: HashMap<(usize, usize), Vec<Match>> = HashMap::new();
     for (unit, (_, function)) in units.iter().enumerate() {
-        for start in 0..function.tokens.len().saturating_sub(size - 1) {
-            let tokens = &function.tokens[start..start + size];
-            let previous = windows
-                .entry(window_hash(tokens, renamed, &mut bindings))
-                .or_default();
+        let count = function.tokens.len().saturating_sub(size - 1);
+        if count == 0 {
+            continue;
+        }
+        let hashes: Vec<u64> = function.tokens.iter().map(token_hash).collect();
+        let mut rolling = if renamed {
+            0
+        } else {
+            hashes[..size].iter().fold(0_u64, |acc, &value| {
+                acc.wrapping_mul(ROLLING_BASE).wrapping_add(value)
+            })
+        };
+        for start in 0..count {
+            let key = if renamed {
+                renamed_window_hash(
+                    &function.tokens[start..start + size],
+                    &hashes[start..start + size],
+                    &mut bindings,
+                )
+            } else {
+                let current = rolling;
+                rolling = advance_rolling(rolling, &hashes, start, size, high_pow);
+                current
+            };
+            let previous = windows.entry(key).or_default();
             let eligible = previous
                 .iter()
                 .copied()
@@ -132,13 +221,32 @@ fn fragments(
     output
 }
 
+fn renamed_window_hash(tokens: &[Token], hashes: &[u64], names: &mut HashMap<usize, u64>) -> u64 {
+    names.clear();
+    let mut acc = 0_u64;
+    for (token, &literal_hash) in tokens.iter().zip(hashes) {
+        let value = match token.binding {
+            Some(binding) => {
+                let next = names.len() as u64;
+                let ordinal = *names.entry(binding).or_insert(next);
+                kind_hash(token.kind)
+                    .wrapping_mul(ROLLING_BASE)
+                    .wrapping_add(ordinal.wrapping_add(1))
+            }
+            None => literal_hash,
+        };
+        acc = acc.wrapping_mul(ROLLING_BASE).wrapping_add(value);
+    }
+    acc
+}
+
 fn window_matches(
     units: &[(&Source, &Function)],
     previous: impl Iterator<Item = (usize, usize)>,
     current: (usize, usize),
     settings: &DuplicateSettings,
     renamed: bool,
-    coverage: &BTreeMap<(usize, usize), Vec<Match>>,
+    coverage: &HashMap<(usize, usize), Vec<Match>>,
 ) -> Vec<Match> {
     let (unit, start) = current;
     let size = settings.warning_tokens;
@@ -216,23 +324,6 @@ fn expanded(
     })
 }
 
-fn window_hash(tokens: &[Token], renamed: bool, names: &mut HashMap<usize, usize>) -> u64 {
-    let mut hash = std::collections::hash_map::DefaultHasher::new();
-    names.clear();
-    for token in tokens {
-        token.kind.hash(&mut hash);
-        if let Some(binding) = token.binding.filter(|_| renamed) {
-            0_u8.hash(&mut hash);
-            let next = names.len();
-            names.entry(binding).or_insert(next).hash(&mut hash);
-        } else {
-            1_u8.hash(&mut hash);
-            token.text.hash(&mut hash);
-        }
-    }
-    hash.finish()
-}
-
 struct Equivalence {
     renamed: bool,
     forward: HashMap<usize, usize>,
@@ -307,13 +398,14 @@ struct Shape {
 }
 
 impl Shape {
-    fn new(shape: &[String], symbols: &mut HashMap<(String, String), usize>) -> Self {
+    fn new(
+        shape: &[&'static str],
+        symbols: &mut HashMap<(&'static str, &'static str), usize>,
+    ) -> Self {
         let mut counts = BTreeMap::new();
         for pair in shape.windows(2) {
             let next = symbols.len();
-            let symbol = *symbols
-                .entry((pair[0].clone(), pair[1].clone()))
-                .or_insert(next);
+            let symbol = *symbols.entry((pair[0], pair[1])).or_insert(next);
             *counts.entry(symbol).or_insert(0) += 1;
         }
         Self {
@@ -347,7 +439,7 @@ fn similarity(left: &Shape, right: &Shape) -> f64 {
 mod tests {
     use super::{Shape, similarity};
     use std::collections::HashMap;
-    fn reference_similarity(left: &[String], right: &[String]) -> f64 {
+    fn reference_similarity(left: &[&'static str], right: &[&'static str]) -> f64 {
         let mut remaining: Vec<_> = right.windows(2).collect();
         let mut common = 0;
         for pair in left.windows(2) {
@@ -366,15 +458,7 @@ mod tests {
 
     #[test]
     fn cached_shapes_preserve_bigram_multiplicity_and_empty_scores() {
-        let shapes: Vec<Vec<String>> = [
-            vec![],
-            vec!["a"],
-            vec!["a", "b", "a", "b"],
-            vec!["a", "b", "a"],
-        ]
-        .iter()
-        .map(|s| s.iter().map(|v| (*v).to_owned()).collect())
-        .collect();
+        let shapes: [&[&'static str]; 4] = [&[], &["a"], &["a", "b", "a", "b"], &["a", "b", "a"]];
         for left in &shapes {
             for right in &shapes {
                 let expected = reference_similarity(left, right);

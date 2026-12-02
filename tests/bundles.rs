@@ -315,7 +315,11 @@ fn cap_exclusions_do_not_extend_to_child_directories_and_stale_exclusions_fail()
     );
     let report = analyze_project(&project, &[]).unwrap();
     assert_eq!(findings(&report.diagnostics, SIZE)[0].path, child);
-    assert_eq!(report.diagnostics.len(), 1);
+    assert_eq!(findings(&report.diagnostics, SIZE).len(), 1);
+    assert_eq!(
+        findings(&report.diagnostics, "architecture/unused-asset").len(),
+        4
+    );
     std::fs::remove_file(root.path().join(format!("{base}/head_icon.svg"))).unwrap();
     let report = analyze_project(&project, &[]).unwrap();
     assert_eq!(findings(&report.diagnostics, CONFIGURATION)[0].path, base);

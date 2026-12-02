@@ -1,16 +1,15 @@
 use crate::features::parsing::helpers::{
-    column, function_unit, resource_loader_alias, tokens, unquote,
+    code_lines, column, function_summary, function_unit, resource_loader_alias, unquote,
 };
 use crate::shared::{
     helpers::issue,
     models::{LoadCallee, Outcome, Reference, ReferenceOrigin, Source},
 };
-use std::collections::BTreeSet;
 use tree_sitter::{Node, Parser, Tree};
 
 pub fn parse_script(path: &str, text: String) -> Outcome<Source> {
     let tree = parse_tree(&mut script_parser()?, &text)?;
-    Ok(source_from_tree(path, text, &tree))
+    Ok(source_from_tree(path, text, &tree, true))
 }
 
 pub(crate) fn script_parser() -> Outcome<Parser> {
@@ -25,7 +24,12 @@ pub(crate) fn parse_tree(parser: &mut Parser, text: &str) -> Outcome<Tree> {
         .ok_or_else(|| "GDScript parser returned no tree".into())
 }
 
-pub(crate) fn source_from_tree(path: &str, text: String, tree: &Tree) -> Source {
+pub(crate) fn source_from_tree(
+    path: &str,
+    text: String,
+    tree: &Tree,
+    include_duplicates: bool,
+) -> Source {
     let root = tree.root_node();
     let mut source = Source {
         path: path.into(),
@@ -39,17 +43,11 @@ pub(crate) fn source_from_tree(path: &str, text: String, tree: &Tree) -> Source 
         references: vec![],
         class_uses: vec![],
         diagnostics: vec![],
-        code_lines: 0,
+        code_lines: code_lines(root, &text),
         instance_state: false,
         native_suppressions: vec![],
     };
-    let tokens = tokens(root, &text);
-    source.code_lines = tokens
-        .iter()
-        .flat_map(|token| token.line..=token.end_line)
-        .collect::<BTreeSet<_>>()
-        .len();
-    inspect(root, &text, &mut source, "<script>");
+    inspect(root, &text, &mut source, "<script>", include_duplicates);
     let mut cursor = root.walk();
     for node in root.named_children(&mut cursor) {
         if node.kind() == "class_name_statement" {
@@ -81,7 +79,7 @@ pub(crate) fn source_from_tree(path: &str, text: String, tree: &Tree) -> Source 
     source
 }
 
-fn inspect(node: Node<'_>, text: &str, source: &mut Source, item: &str) {
+fn inspect(node: Node<'_>, text: &str, source: &mut Source, item: &str, include_duplicates: bool) {
     if node.kind() == "comment" {
         if value(node, text).contains("gdstyle:ignore") {
             source
@@ -109,9 +107,12 @@ fn inspect(node: Node<'_>, text: &str, source: &mut Source, item: &str) {
             || format!("<lambda:{}>", point.row + 1),
             |name| value(name, text).into(),
         );
-        source
-            .functions
-            .push(function_unit(node, text, function_name.clone()));
+        let unit = if include_duplicates {
+            function_unit(node, text, function_name.clone())
+        } else {
+            function_summary(node, text, function_name.clone())
+        };
+        source.functions.push(unit);
         function_name.as_str()
     } else {
         item
@@ -158,7 +159,7 @@ fn inspect(node: Node<'_>, text: &str, source: &mut Source, item: &str) {
     }
     let mut cursor = node.walk();
     for child in node.children(&mut cursor) {
-        inspect(child, text, source, current);
+        inspect(child, text, source, current, include_duplicates);
     }
 }
 

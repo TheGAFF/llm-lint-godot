@@ -81,8 +81,7 @@ impl Inventory<'_> {
     }
 
     pub fn exists(&self, path: &str) -> bool {
-        (path.is_empty() || self.corpus.paths.contains(path))
-            && self.project.root.join(path).is_file()
+        self.corpus.files.contains(path)
     }
 
     pub fn resource(&self, edge: Edge, directory: bool, report: &mut Report) {

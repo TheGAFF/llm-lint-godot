@@ -1,9 +1,11 @@
 mod literals;
+mod magic_literals;
 mod resources;
 mod visibility;
 pub(crate) use visibility::{audit_symbols, reference_symbols};
 
 use crate::shared::models::{Corpus, Diagnostic, Outcome, Source};
+use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::{Node, Tree};
 
@@ -37,49 +39,88 @@ struct Scripts<'a> {
     scripts: BTreeMap<String, Script>,
     classes: BTreeMap<String, String>,
     sources: BTreeMap<String, &'a Source>,
-    engine: BTreeMap<String, String>,
+    engine: &'static BTreeMap<String, String>,
 }
 
 pub(super) fn check(
+    project: &crate::features::configuration::models::Project,
     corpus: &Corpus,
     trees: &super::sources::ScriptTrees,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Outcome<()> {
-    #[derive(serde::Deserialize)]
-    struct Engine {
-        role_bases: BTreeMap<String, String>,
-    }
-    let engine: Engine =
-        serde_json::from_str(include_str!("../../../../policy/engine-classes.json"))?;
+    let ((resources_and_literals, magic), visibility_diags) = rayon::join(
+        || {
+            rayon::join(
+                || check_resources_and_literals(corpus, trees),
+                || -> Outcome<Vec<Diagnostic>> {
+                    let mut items = Vec::new();
+                    magic_literals::check(project, corpus, trees, &mut items)?;
+                    Ok(items)
+                },
+            )
+        },
+        || -> Outcome<Vec<Diagnostic>> {
+            let mut items = Vec::new();
+            visibility::check(project, corpus, trees, &mut items)?;
+            Ok(items)
+        },
+    );
+    diagnostics.extend(resources_and_literals?);
+    diagnostics.extend(magic?);
+    diagnostics.extend(visibility_diags?);
+    Ok(())
+}
+
+fn check_resources_and_literals(
+    corpus: &Corpus,
+    trees: &super::sources::ScriptTrees,
+) -> Outcome<Vec<Diagnostic>> {
+    let engine = &super::roles::engine_classes()?.role_bases;
+    let gd_sources: Vec<_> = corpus
+        .sources
+        .iter()
+        .chain(&corpus.excluded_sources)
+        .filter(|source| source.path.ends_with(".gd"))
+        .collect();
+    let parsed = gd_sources
+        .par_iter()
+        .map(|source| {
+            let tree = trees
+                .get(&source.path)
+                .ok_or("Missing GDScript syntax tree")?;
+            Ok((*source, metadata(source, tree.root_node())))
+        })
+        .collect::<Outcome<Vec<_>>>()?;
     let mut scripts = Scripts {
         scripts: BTreeMap::new(),
         classes: corpus.uids.clone(),
         sources: BTreeMap::new(),
-        engine: engine.role_bases,
+        engine,
     };
-    for source in corpus.sources.iter().chain(&corpus.excluded_sources) {
-        if !source.path.ends_with(".gd") {
-            continue;
-        }
-        let tree = trees
-            .get(&source.path)
-            .ok_or("Missing GDScript syntax tree")?;
-        let script = metadata(source, tree.root_node());
+    for (source, script) in parsed {
         if let Some(class) = &source.class_name {
             scripts.classes.insert(class.clone(), source.path.clone());
         }
         scripts.sources.insert(source.path.clone(), source);
         scripts.scripts.insert(source.path.clone(), script);
     }
-    for source in &corpus.sources {
-        if source.path.ends_with(".gd") {
-            resources::check_declaration(source, &scripts, diagnostics);
-            literals::check(source, &scripts, diagnostics)?;
-        }
-    }
-    resources::check(corpus, &scripts, diagnostics);
-    visibility::check(corpus, trees, diagnostics)?;
-    Ok(())
+    let per_source = corpus
+        .sources
+        .par_iter()
+        .filter(|source| source.path.ends_with(".gd"))
+        .map(|source| {
+            let tree = trees
+                .get(&source.path)
+                .ok_or("Missing GDScript syntax tree")?;
+            let mut local = Vec::new();
+            resources::check_declaration(source, &scripts, &mut local);
+            literals::check(source, tree, &scripts, &mut local);
+            Ok(local)
+        })
+        .collect::<Outcome<Vec<_>>>()?;
+    let mut diagnostics: Vec<_> = per_source.into_iter().flatten().collect();
+    resources::check(corpus, &scripts, &mut diagnostics);
+    Ok(diagnostics)
 }
 
 pub(crate) fn tree(text: &str) -> Outcome<Tree> {
@@ -91,9 +132,30 @@ fn text<'a>(node: Node<'_>, source: &'a str) -> &'a str {
     &source[node.byte_range()]
 }
 
-fn children(node: Node<'_>) -> Vec<Node<'_>> {
+struct NamedChildren<'a> {
+    cursor: tree_sitter::TreeCursor<'a>,
+    done: bool,
+}
+
+impl<'a> Iterator for NamedChildren<'a> {
+    type Item = Node<'a>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        while !self.done {
+            let node = self.cursor.node();
+            self.done = !self.cursor.goto_next_sibling();
+            if node.is_named() {
+                return Some(node);
+            }
+        }
+        None
+    }
+}
+
+fn children<'a>(node: Node<'a>) -> NamedChildren<'a> {
     let mut cursor = node.walk();
-    node.named_children(&mut cursor).collect()
+    let done = !cursor.goto_first_child();
+    NamedChildren { cursor, done }
 }
 
 fn metadata(source: &Source, root: Node<'_>) -> Script {
@@ -182,7 +244,6 @@ fn parameter_types(node: Node<'_>, source: &str) -> Vec<String> {
     node.child_by_field_name("parameters")
         .map_or_else(Vec::new, |parameters| {
             children(parameters)
-                .iter()
                 .map(|parameter| {
                     parameter
                         .child_by_field_name("type")
@@ -193,11 +254,10 @@ fn parameter_types(node: Node<'_>, source: &str) -> Vec<String> {
         })
 }
 
-pub(super) fn comments(source: &Source) -> Outcome<Vec<(usize, String)>> {
-    let tree = tree(&source.text)?;
+pub(super) fn comments(source: &Source, tree: &Tree) -> Vec<(usize, String)> {
     let mut result = Vec::new();
     collect_comments(tree.root_node(), &source.text, &mut result);
-    Ok(result)
+    result
 }
 
 fn collect_comments(node: Node<'_>, source: &str, result: &mut Vec<(usize, String)>) {

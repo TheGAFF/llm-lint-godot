@@ -1,10 +1,11 @@
 mod graph;
+pub(crate) use graph::consumers::unused_assets;
 mod inputs;
 mod release;
 
 use crate::{
     features::{
-        architecture::helpers::{audit_symbols, corpus},
+        architecture::helpers::{audit_symbols, parsed_corpus_for},
         configuration::helpers::{discover_settings, inside, target_paths},
     },
     shared::models::Outcome,
@@ -126,8 +127,8 @@ pub(crate) fn run(args: &[String], config: Option<&Path>) -> Outcome<i32> {
         .and_then(std::ffi::OsStr::to_str)
         .unwrap_or("llm-lint.godot.toml");
     let targets = target_paths(&project, &options.paths)?;
-    let corpus = corpus(&project)?;
-    let graph = graph::Graph::build(&project, &corpus, config_name)?;
+    let (corpus, trees) = parsed_corpus_for(&project, false)?;
+    let graph = graph::Graph::build(&project, &corpus, &trees, config_name)?;
     let mut diagnostics = graph.findings(&options)?;
     let release_exclusions = if options.includes(Kind::Asset) {
         graph.release_advisories(&targets)?

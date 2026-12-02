@@ -3,6 +3,7 @@ mod git;
 mod markdown;
 mod metadata;
 mod records;
+pub(super) mod references;
 mod review;
 mod sources;
 
@@ -13,8 +14,10 @@ use crate::{
         models::{Corpus, Diagnostic, Outcome, Source},
     },
 };
-use details::{DocChecks, PendingSources};
+pub(super) use details::DocChecks;
+use details::PendingSources;
 pub(crate) use git::GitBaseline;
+use rayon::prelude::*;
 pub(crate) use records::DIRECTORY as RECORD_DIRECTORY;
 pub(crate) use review::review;
 use sources::{Snapshot, SourceScope};
@@ -110,41 +113,95 @@ fn role(path: &str) -> Option<&'static str> {
         })
 }
 
+struct PreparedDocument<'a> {
+    document: Document<'a>,
+    dependent: bool,
+    scope: Option<SourceScope>,
+    diagnostics: Vec<Diagnostic>,
+}
+
 pub(super) fn check<'a>(
     project: &'a Project,
     corpus: &'a Corpus,
     targets: &[String],
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Outcome<DocChecks<'a>> {
-    let mut context = Context {
-        project,
-        corpus,
-        hashes: BTreeMap::new(),
-    };
     let targets: Vec<_> = targets
         .iter()
         .map(|target| (target.as_str(), project.root.join(target).is_dir()))
         .collect();
+    let prepared: Vec<_> = corpus
+        .documents
+        .par_iter()
+        .filter_map(|source| prepare_document(project, corpus, source, &targets))
+        .collect();
+    let unique_paths: Vec<&str> = prepared
+        .iter()
+        .filter_map(|item| item.scope.as_ref())
+        .filter(|scope| scope.missing_lines.is_empty())
+        .flat_map(|scope| scope.paths().iter().map(String::as_str))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let hashes: BTreeMap<String, String> = unique_paths
+        .par_iter()
+        .map(|path| {
+            let bytes = std::fs::read(project.root.join(path))?;
+            Ok(((*path).to_owned(), sources::hash_bytes(&bytes, path)))
+        })
+        .collect::<Outcome<_>>()?;
+    let mut context = Context {
+        project,
+        corpus,
+        hashes,
+    };
     let mut dependents = BTreeSet::new();
     let mut pending = BTreeMap::new();
-    for source in &corpus.documents {
-        let Some(document) = Document::parse(source) else {
+    for item in prepared {
+        if item.dependent {
+            dependents.insert(item.document.source.path.clone());
+        }
+        diagnostics.extend(item.diagnostics);
+        let Some(scope) = item.scope else {
             continue;
         };
-        let declarations = markdown::declarations(&document);
-        if document.living() && affected(&declarations, &targets) {
-            dependents.insert(source.path.clone());
-        }
-        if let Some(current) = validate(&mut context, &document, &declarations, false, diagnostics)?
-            && let Some(change) = PendingSources::detect(&document, current, diagnostics)
-        {
-            pending.insert(source.path.clone(), change);
+        let current = if scope.missing_lines.is_empty() {
+            CurrentSources::Complete(
+                scope.snapshot(|path| sources::content_hash(&mut context, path))?,
+            )
+        } else {
+            CurrentSources::Missing(scope)
+        };
+        if let Some(change) = PendingSources::detect(&item.document, current, diagnostics) {
+            pending.insert(item.document.source.path.clone(), change);
         }
     }
     Ok(DocChecks {
         context,
         dependents,
         pending,
+    })
+}
+
+fn prepare_document<'a>(
+    project: &Project,
+    corpus: &Corpus,
+    source: &'a Source,
+    targets: &[(&str, bool)],
+) -> Option<PreparedDocument<'a>> {
+    let document = Document::parse(source)?;
+    let declarations = markdown::declarations(&document);
+    let dependent = document.living() && affected(&declarations, targets);
+    let mut diagnostics = Vec::new();
+    document.validate_metadata(false, &mut diagnostics);
+    document.validate_markdown_structure(&mut diagnostics);
+    size(project, &document, &mut diagnostics);
+    let scope = sources::scope(&document, &declarations, &corpus.files, &mut diagnostics);
+    Some(PreparedDocument {
+        document,
+        dependent,
+        scope,
+        diagnostics,
     })
 }
 
@@ -166,13 +223,8 @@ fn validate(
     document.validate_metadata(reviewing, diagnostics);
     document.validate_markdown_structure(diagnostics);
     size(context.project, document, diagnostics);
-    let Some(scope) = sources::scope(
-        document,
-        declarations,
-        &context.corpus.paths,
-        |path| context.project.root.join(path).is_file(),
-        diagnostics,
-    ) else {
+    let Some(scope) = sources::scope(document, declarations, &context.corpus.files, diagnostics)
+    else {
         return Ok(None);
     };
     if scope.missing_lines.is_empty() {

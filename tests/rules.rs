@@ -221,8 +221,8 @@ fn automatic_configuration_restores_the_platform_cache_without_changing_committe
     let path = cache
         .path()
         .join("gdstyle/0.8.0")
-        .join(release.target)
-        .join(release.executable);
+        .join(&release.target)
+        .join(&release.executable);
     assert!(path.is_file());
     std::fs::write(&path, "corrupted cache").unwrap();
     init(true);
@@ -262,4 +262,151 @@ fn unknown_producer_rules_cannot_disappear_from_reports() {
         godot_llm_lint::features::architecture::helpers::analyze_corpus(&configured, &corpus, &[])
             .unwrap_err();
     assert!(error.to_string().contains("Unregistered diagnostic rule"));
+}
+
+#[test]
+fn native_checks_enforce_default_file_and_function_length_limits() {
+    let binary = std::env::var_os("GDSTYLE_TEST_BINARY")
+        .expect("Provide the pinned executable for native threshold verification");
+    let root = tempfile::tempdir().unwrap();
+    let path = "src/shared/queries/length_query.gd";
+    write(root.path(), "project.godot", "config_version=5\n");
+    write(root.path(), path, "extends RefCounted\n");
+    initialize(
+        root.path(),
+        &[
+            "--gdstyle-executable".into(),
+            binary.to_string_lossy().into_owned(),
+        ],
+    )
+    .unwrap();
+    let configured = discover_project(root.path(), None).unwrap();
+
+    let single_function = |statements: usize| {
+        let mut script = String::from(
+            "extends RefCounted\n\n\nstatic func _count() -> int:\n\tvar total: int = 0\n",
+        );
+        for _ in 0..statements {
+            script.push_str("\ttotal += 1\n");
+        }
+        script.push_str("\treturn total\n");
+        script
+    };
+    write(root.path(), path, &single_function(60));
+    assert_eq!(
+        native_checks(&configured, &[path.into()], false).unwrap(),
+        0
+    );
+    write(root.path(), path, &single_function(205));
+    assert_eq!(
+        native_checks(&configured, &[path.into()], false).unwrap(),
+        1
+    );
+
+    let multi_function = |functions: usize, statements: usize| {
+        let mut script = String::from("extends RefCounted\n");
+        for index in 0..functions {
+            script.push_str(&format!(
+                "\n\nstatic func _part_{index}() -> int:\n\tvar total: int = 0\n"
+            ));
+            for _ in 0..statements {
+                script.push_str("\ttotal += 1\n");
+            }
+            script.push_str("\treturn total\n");
+        }
+        script
+    };
+    write(root.path(), path, &multi_function(10, 110));
+    assert_eq!(
+        native_checks(&configured, &[path.into()], false).unwrap(),
+        0
+    );
+    write(root.path(), path, &multi_function(20, 110));
+    assert_eq!(
+        native_checks(&configured, &[path.into()], false).unwrap(),
+        1
+    );
+}
+
+#[test]
+fn iterative_glob_matcher_matches_dp_oracle_across_edge_cases() {
+    fn dp_segment(pattern: &str, path: &str) -> bool {
+        let pattern: Vec<_> = pattern.chars().collect();
+        let path: Vec<_> = path.chars().collect();
+        let mut state = vec![vec![false; path.len() + 1]; pattern.len() + 1];
+        state[0][0] = true;
+        for (i, part) in pattern.iter().enumerate() {
+            for j in 0..=path.len() {
+                state[i + 1][j] = match part {
+                    '*' => state[i][j] || (j > 0 && state[i + 1][j - 1]),
+                    '?' => j > 0 && state[i][j - 1],
+                    _ => j > 0 && state[i][j - 1] && *part == path[j - 1],
+                };
+            }
+        }
+        state[pattern.len()][path.len()]
+    }
+
+    fn dp_matches(pattern: &str, path: &str) -> bool {
+        let pattern: Vec<_> = pattern.split('/').collect();
+        let path: Vec<_> = path.split('/').collect();
+        let mut state = vec![vec![false; path.len() + 1]; pattern.len() + 1];
+        state[0][0] = true;
+        for (i, part) in pattern.iter().enumerate() {
+            for j in 0..=path.len() {
+                state[i + 1][j] = match (*part, j) {
+                    ("**", _) => state[i][j] || (j > 0 && state[i + 1][j - 1]),
+                    (_, 0) => false,
+                    (segment, _) => state[i][j - 1] && dp_segment(segment, path[j - 1]),
+                };
+            }
+        }
+        state[pattern.len()][path.len()]
+    }
+
+    let patterns = [
+        "",
+        "*",
+        "**",
+        "**/**",
+        "src/**",
+        "src/**/*.gd",
+        "**/testing/**",
+        "a/**/b/**/c",
+        "**/*_draw_helpers.gd",
+        "src/f?o/*a*b*c.gd",
+        "src/caf?/é*.gd",
+        "src/a/",
+        "src/**/",
+        "a***b",
+    ];
+    let paths = [
+        "",
+        "a",
+        "ab",
+        "axxxb",
+        "src",
+        "src/",
+        "src/a.gd",
+        "src/a/",
+        "src/features/ui/testing/test_a.gd",
+        "testing/foo.gd",
+        "a/b/c",
+        "a/x/b/y/b/z/c",
+        "a/b/d/c",
+        "src/features/ui/a_draw_helpers.gd",
+        "src/foo/xxaybzc.gd",
+        "src/f1o/abc.gd",
+        "src/café/éclair.gd",
+        "src/cafe/eclair.gd",
+    ];
+    for pattern in patterns {
+        for path in paths {
+            assert_eq!(
+                rules::matches(pattern, path),
+                dp_matches(pattern, path),
+                "pattern={pattern:?} path={path:?}"
+            );
+        }
+    }
 }

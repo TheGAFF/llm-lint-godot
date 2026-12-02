@@ -1,10 +1,16 @@
 use super::models::{Diagnostic, Role};
+use std::sync::OnceLock;
 
-pub fn registry() -> super::models::Outcome<Vec<Role>> {
+pub fn registry() -> super::models::Outcome<&'static [Role]> {
     // Build-time parity is checked by the repository's role-catalog generator.
-    Ok(serde_json::from_str(include_str!(
-        "../../policy/functional-roles.json"
-    ))?)
+    static ROLES: OnceLock<Result<Vec<Role>, String>> = OnceLock::new();
+    ROLES
+        .get_or_init(|| {
+            serde_json::from_str::<Vec<Role>>(include_str!("../../policy/functional-roles.json"))
+                .map_err(|error| format!("Invalid functional roles catalog: {error}"))
+        })
+        .as_deref()
+        .map_err(|error| error.clone().into())
 }
 
 pub fn snake_case(name: &str) -> bool {
@@ -15,6 +21,29 @@ pub fn snake_case(name: &str) -> bool {
                     .chars()
                     .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit())
         })
+}
+
+pub fn has_role_suffix(stem: &str, role: &str) -> bool {
+    stem.strip_suffix(role)
+        .and_then(|subject| subject.strip_suffix('_'))
+        .is_some_and(|subject| {
+            snake_case(subject) && subject.chars().any(|ch| ch.is_ascii_lowercase())
+        })
+}
+
+pub fn normalize_subject(value: &str) -> String {
+    let mut output = String::new();
+    for ch in value.chars() {
+        if ch.is_ascii_uppercase() && !output.is_empty() && !output.ends_with('_') {
+            output.push('_');
+        }
+        if ch.is_ascii_alphanumeric() {
+            output.push(ch.to_ascii_lowercase());
+        } else if !output.is_empty() && !output.ends_with('_') {
+            output.push('_');
+        }
+    }
+    output.trim_matches('_').to_owned()
 }
 
 pub fn pascal_case(name: &str) -> String {

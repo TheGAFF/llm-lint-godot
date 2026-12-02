@@ -247,14 +247,73 @@ fn native_long_unicode_paths_check_every_batch_without_writing() {
     for path in &paths {
         write(root.path(), path, good);
     }
+    assert_eq!(native_checks(&project, &paths, true).unwrap(), 0);
+    let bad = "extends RefCounted\nstatic func get_value() -> int:\n\treturn 1\n";
+    write(root.path(), &paths[499], bad);
     assert_eq!(native_checks(&project, &paths, false).unwrap(), 0);
-    let bad = "extends RefCounted\nstatic func get_value():\n    return 1\n";
-    write(root.path(), &paths[400], bad);
-    assert_eq!(native_checks(&project, &paths, false).unwrap(), 1);
+    assert_eq!(native_checks(&project, &paths, true).unwrap(), 1);
     for (index, path) in paths.iter().enumerate() {
         assert_eq!(
             std::fs::read_to_string(root.path().join(path)).unwrap(),
-            if index == 400 { bad } else { good }
+            if index == 499 { bad } else { good }
         );
+    }
+}
+
+#[test]
+fn formatting_batch_preserves_mixed_policy_json_and_warning_only_success() {
+    let Some(binary) = std::env::var_os("GDSTYLE_TEST_BINARY") else {
+        return;
+    };
+    let hash = format!("{:x}", Sha256::digest(std::fs::read(binary).unwrap()));
+    let root = tempfile::tempdir().unwrap();
+    project(
+        root.path(),
+        &format!(
+            "[gdstyle]\nexecutable='gdstyle.exe'\nversion='0.8.0'\nsha256='{hash}'\n\
+         [rules]\n'formatting/check'='warn'\n\
+         [[overrides]]\nincludes=['**/error_query.gd']\n[overrides.rules]\n'formatting/check'='error'\n\
+         [[overrides]]\nincludes=['**/off_query.gd']\n[overrides.rules]\n'formatting/check'='off'\n"
+        ),
+    );
+    let paths = [
+        "src/shared/queries/error_query.gd",
+        "src/shared/queries/off_query.gd",
+        "src/shared/queries/warning_query.gd",
+    ];
+    let dirty = "extends RefCounted\nstatic func get_value() -> int:\n\treturn 1\n";
+    for path in paths {
+        write(root.path(), path, dirty);
+    }
+    assert_eq!(cli(root.path(), &["lint", paths[0], paths[1], paths[2]]), 0);
+    for (selected, status) in [(paths.as_slice(), 1), (&paths[1..], 0), (&paths[1..2], 0)] {
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_godot-llm-lint"))
+            .current_dir(root.path())
+            .arg("check")
+            .args(selected)
+            .arg("--json")
+            .output()
+            .unwrap();
+        assert_eq!(
+            result.status.code(),
+            Some(status),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        let expected = selected.iter().filter(|path| !path.contains("off_query")).map(|path| serde_json::json!({
+                "rule": "formatting/check", "severity": if path.contains("error_query") { "error" } else { "warning" },
+                "path": path, "line": null, "column": null,
+            })).collect::<Vec<_>>();
+        assert_eq!(report["native"], serde_json::json!(expected));
+        if selected == &paths[1..2] {
+            assert!(!String::from_utf8_lossy(&result.stderr).contains("Would reformat:"));
+        }
+        for path in paths {
+            assert_eq!(
+                std::fs::read(root.path().join(path)).unwrap(),
+                dirty.as_bytes()
+            );
+        }
     }
 }

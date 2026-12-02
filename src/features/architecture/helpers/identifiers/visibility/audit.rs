@@ -2,11 +2,15 @@ use super::{Access, Index, Kind, MemberId, Usage, scenes::Scenes, visit};
 use crate::{
     features::{
         configuration::models::UnusedSettings,
-        parsing::helpers::column,
+        parsing::{
+            helpers::column,
+            parsers::{parse_tree, script_parser},
+        },
         unused::{Finding, Gap, Kind as IssueKind},
     },
     shared::models::{Corpus, Outcome, Source},
 };
+use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
 
@@ -30,13 +34,22 @@ pub(crate) fn audit_symbols(
     settings: &UnusedSettings,
 ) -> Outcome<(Vec<Finding>, Vec<Gap>)> {
     let sources = corpus.sources.iter().chain(&corpus.excluded_sources);
-    let mut trees = BTreeMap::new();
-    for source in sources
+    let reachable_scripts: Vec<_> = sources
         .clone()
         .filter(|source| source.path.ends_with(".gd") && reachable.contains(source.path.as_str()))
-    {
-        trees.insert(source.path.clone(), super::super::tree(&source.text)?);
-    }
+        .collect();
+    let trees: BTreeMap<_, _> = reachable_scripts
+        .par_iter()
+        .map_init(script_parser, |parser, source| {
+            let parser =
+                parser
+                    .as_mut()
+                    .map_err(|error| -> Box<dyn std::error::Error + Send + Sync> {
+                        error.to_string().into()
+                    })?;
+            Ok((source.path.clone(), parse_tree(parser, &source.text)?))
+        })
+        .collect::<Outcome<_>>()?;
     let scenes = Scenes::new(corpus);
     let index = Index::build(corpus, &trees, &scenes)?;
     let mut usage = Usage {

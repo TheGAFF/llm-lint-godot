@@ -1,5 +1,8 @@
 use super::FileRole;
-use crate::shared::models::{Corpus, Source};
+use crate::shared::{
+    helpers::normalize_subject as normalize,
+    models::{Corpus, Source},
+};
 
 pub fn destination(source: &Source, role: &FileRole, corpus: &Corpus, bundled: bool) -> String {
     let local = source
@@ -119,19 +122,4 @@ fn resource_type<'a>(source: &'a Source, corpus: &'a Corpus) -> Option<&'a str> 
         }
     }
     attribute(header, "type").filter(|kind| *kind != "Resource")
-}
-
-fn normalize(value: &str) -> String {
-    let mut output = String::new();
-    for ch in value.chars() {
-        if ch.is_ascii_uppercase() && !output.is_empty() && !output.ends_with('_') {
-            output.push('_');
-        }
-        if ch.is_ascii_alphanumeric() {
-            output.push(ch.to_ascii_lowercase());
-        } else if !output.is_empty() && !output.ends_with('_') {
-            output.push('_');
-        }
-    }
-    output.trim_matches('_').to_owned()
 }

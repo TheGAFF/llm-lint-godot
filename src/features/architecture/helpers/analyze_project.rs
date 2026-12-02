@@ -1,8 +1,8 @@
 use super::{
     dependencies::check_dependencies,
     document_content::GitBaseline,
-    roles::check_roles,
-    sources::{ScriptTrees, identity, parse_corpus_scripts, parsed_corpus},
+    roles::check_roles_all,
+    sources::{ScriptTrees, identity, parse_corpus_scripts, parsed_corpus_for},
 };
 use crate::{
     features::configuration::{
@@ -12,7 +12,7 @@ use crate::{
     features::parsing::parsers::parse_text,
     shared::{
         helpers::issue,
-        models::{ArchitectureReport, Corpus, Diagnostic, Outcome},
+        models::{ArchitectureReport, AssetCoverageGap, Corpus, Diagnostic, Outcome},
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 const EMPTY_DIRECTORY_RULE: &str = "architecture/empty-directory";
 
 pub fn analyze_project(project: &Project, targets: &[String]) -> Outcome<ArchitectureReport> {
-    let (corpus, trees) = parsed_corpus(project)?;
+    let (corpus, trees) = parsed_corpus_for(project, false)?;
     analyze_parsed_corpus(project, &corpus, &trees, targets, None)
 }
 
@@ -48,22 +48,26 @@ pub(crate) fn analyze_parsed_corpus(
         .filter(|source| targets.iter().any(|target| inside(&source.path, target)))
         .map(|source| source.owner.as_str())
         .collect();
-    let mut diagnostics = Vec::new();
-    for source in &corpus.sources {
-        diagnostics.extend(source.diagnostics.clone());
-        check_roles(project, source, corpus, &mut diagnostics)?;
-    }
-    super::documents::check(corpus, &mut diagnostics)?;
-    let document_checks =
-        super::document_content::check(project, corpus, &targets, &mut diagnostics)?;
-    super::file_roles::check_collisions(corpus, &mut diagnostics);
-    check_dependencies(project, corpus, &mut diagnostics);
-    super::contracts::check_contracts(project, corpus, trees, &mut diagnostics)?;
-    super::identifiers::check(corpus, trees, &mut diagnostics)?;
-    conflicts(project, corpus, &mut diagnostics)?;
-    super::bundles::check(project, corpus, &mut diagnostics)?;
-    super::suppressions::check(project, corpus, &mut diagnostics)?;
-    check_empty_directories(project, corpus, &mut diagnostics);
+    let ((roles_diags, docs_and_unused), (deps_and_bundles, contracts_and_ids)) = rayon::join(
+        || {
+            rayon::join(
+                || check_roles_and_collisions(project, corpus),
+                || check_docs_and_unused(project, corpus, trees, &targets),
+            )
+        },
+        || {
+            rayon::join(
+                || check_deps_and_bundles(project, corpus),
+                || check_contracts_and_identifiers(project, corpus, trees),
+            )
+        },
+    );
+    let mut diagnostics = roles_diags?;
+    let (document_checks, asset_coverage_gaps, doc_diags) = docs_and_unused?;
+    diagnostics.extend(doc_diags);
+    diagnostics.extend(deps_and_bundles?);
+    diagnostics.extend(contracts_and_ids?);
+    super::suppressions::check(project, corpus, trees, &mut diagnostics)?;
     super::bundles::apply_exclusions(project, &mut diagnostics);
     exceptions(project, &mut diagnostics);
     if !targets.is_empty() {
@@ -118,29 +122,117 @@ pub(crate) fn analyze_parsed_corpus(
             .count(),
         counts,
         diagnostics,
+        asset_coverage_gaps,
     })
 }
 
+fn check_roles_and_collisions(project: &Project, corpus: &Corpus) -> Outcome<Vec<Diagnostic>> {
+    let mut diagnostics = check_roles_all(project, corpus)?;
+    super::file_roles::check_collisions(corpus, &mut diagnostics);
+    Ok(diagnostics)
+}
+
+fn check_docs_and_unused<'a>(
+    project: &'a Project,
+    corpus: &'a Corpus,
+    trees: &ScriptTrees,
+    targets: &[String],
+) -> Outcome<(
+    super::document_content::DocChecks<'a>,
+    Vec<AssetCoverageGap>,
+    Vec<Diagnostic>,
+)> {
+    let (docs_result, unused_result) = rayon::join(
+        || -> Outcome<_> {
+            let mut diagnostics = Vec::new();
+            super::documents::check(corpus, &mut diagnostics)?;
+            let checks =
+                super::document_content::check(project, corpus, targets, &mut diagnostics)?;
+            Ok((checks, diagnostics))
+        },
+        || -> Outcome<_> {
+            let mut diagnostics = Vec::new();
+            let (unused, mut gaps) =
+                crate::features::unused::unused_assets(project, corpus, trees, &mut diagnostics)?;
+            gaps.retain(|gap| {
+                targets.is_empty() || targets.iter().any(|target| inside(&gap.path, target))
+            });
+            Ok((unused, gaps, diagnostics))
+        },
+    );
+    let (mut document_checks, mut diagnostics) = docs_result?;
+    let (unused, asset_coverage_gaps, unused_diags) = unused_result?;
+    diagnostics.extend(unused_diags);
+    super::document_content::references::check(
+        project,
+        corpus,
+        &unused,
+        targets,
+        &mut document_checks.dependents,
+        &mut diagnostics,
+    )?;
+    Ok((document_checks, asset_coverage_gaps, diagnostics))
+}
+
+fn check_deps_and_bundles(project: &Project, corpus: &Corpus) -> Outcome<Vec<Diagnostic>> {
+    let (dep_diags, bundle_diags) = rayon::join(
+        || {
+            let mut diagnostics = Vec::new();
+            check_dependencies(project, corpus, &mut diagnostics);
+            diagnostics
+        },
+        || -> Outcome<Vec<Diagnostic>> {
+            let mut diagnostics = Vec::new();
+            conflicts(project, corpus, &mut diagnostics)?;
+            super::bundles::check(project, corpus, &mut diagnostics)?;
+            check_empty_directories(project, corpus, &mut diagnostics);
+            Ok(diagnostics)
+        },
+    );
+    let mut diagnostics = dep_diags;
+    diagnostics.extend(bundle_diags?);
+    Ok(diagnostics)
+}
+
+fn check_contracts_and_identifiers(
+    project: &Project,
+    corpus: &Corpus,
+    trees: &ScriptTrees,
+) -> Outcome<Vec<Diagnostic>> {
+    let (contract_diags, identifier_diags) = rayon::join(
+        || -> Outcome<Vec<Diagnostic>> {
+            let mut diagnostics = Vec::new();
+            super::contracts::check_contracts(project, corpus, trees, &mut diagnostics)?;
+            Ok(diagnostics)
+        },
+        || -> Outcome<Vec<Diagnostic>> {
+            let mut diagnostics = Vec::new();
+            super::identifiers::check(project, corpus, trees, &mut diagnostics)?;
+            Ok(diagnostics)
+        },
+    );
+    let mut diagnostics = contract_diags?;
+    diagnostics.extend(identifier_diags?);
+    Ok(diagnostics)
+}
+
 fn apply_levels(project: &Project, diagnostics: &mut Vec<Diagnostic>) -> Outcome<()> {
-    let registered = crate::features::configuration::rules::catalog()?;
-    if let Some(diagnostic) = diagnostics.iter().find(|diagnostic| {
-        !registered
-            .iter()
-            .any(|definition| definition["id"] == diagnostic.rule)
-    }) {
-        return Err(format!("Unregistered diagnostic rule: {}", diagnostic.rule).into());
+    for diagnostic in diagnostics.iter() {
+        if crate::features::configuration::rules::lookup(&diagnostic.rule)?.is_none() {
+            return Err(format!("Unregistered diagnostic rule: {}", diagnostic.rule).into());
+        }
     }
     diagnostics.retain_mut(|diagnostic| {
+        let default = crate::features::configuration::rules::lookup(&diagnostic.rule)
+            .ok()
+            .flatten()
+            .map_or("error", |definition| definition.default.as_str());
         let level = crate::features::configuration::rules::level(
             &project.settings.rules,
             &project.settings.overrides,
             &diagnostic.rule,
             &diagnostic.path,
-            registered
-                .iter()
-                .find(|definition| definition["id"] == diagnostic.rule)
-                .and_then(|definition| definition["default"].as_str())
-                .unwrap_or("error"),
+            default,
         );
         diagnostic.severity = if level == "warn" { "warning" } else { "error" }.into();
         level != "off"
@@ -161,7 +253,30 @@ fn retain_targets(
         .filter(|target| project.root.join(target).is_dir())
         .map(|target| directory_owner(project, target))
         .collect();
+    let retained_sources: BTreeSet<&str> = corpus
+        .sources
+        .iter()
+        .chain(&corpus.documents)
+        .filter(|source| {
+            owners.contains(source.owner.as_str())
+                || dependent_documents.contains(&source.path)
+                || targets.iter().any(|target| inside(&source.path, target))
+        })
+        .map(|source| source.path.as_str())
+        .collect();
     diagnostics.retain(|diagnostic| {
+        if diagnostic.rule == "architecture/document-reference" {
+            return dependent_documents.contains(&diagnostic.path)
+                || targets
+                    .iter()
+                    .any(|target| inside(&diagnostic.path, target));
+        }
+        if diagnostic.rule == "architecture/unused-asset" {
+            return targets
+                .iter()
+                .any(|target| inside(&diagnostic.path, target))
+                || owners.contains(directory_owner(project, &diagnostic.path).as_str());
+        }
         if diagnostic.rule == EMPTY_DIRECTORY_RULE
             || (diagnostic.rule == "architecture/exception-stale"
                 && diagnostic.actual == EMPTY_DIRECTORY_RULE)
@@ -174,16 +289,7 @@ fn retain_targets(
                     .any(|target| inside(&diagnostic.path, target));
         }
         super::bundles::include_target(project, diagnostic, owners, targets)
-            || corpus
-                .sources
-                .iter()
-                .chain(&corpus.documents)
-                .any(|source| {
-                    source.path == diagnostic.path
-                        && (owners.contains(source.owner.as_str())
-                            || dependent_documents.contains(&source.path)
-                            || targets.iter().any(|target| inside(&source.path, target)))
-                })
+            || retained_sources.contains(diagnostic.path.as_str())
     });
 }
 

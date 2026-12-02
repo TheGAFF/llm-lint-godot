@@ -29,6 +29,8 @@ crossbeam-epoch 0.9.18 through Rayon's worker queues.
   CI accepts this advisory only for the SHA-pinned gdstyle lockfile.
   Reassess it on a gdstyle upgrade and remove the exception when the
   upstream lockfile reaches crossbeam-epoch 0.9.20 or later.
-- The lockfile also lists RustSec informational warnings for anyhow and
-  rustix. Both are outside the normal and build dependency graph of
-  the shipped gdstyle CLI.
+- [RUSTSEC-2026-0190](https://rustsec.org/advisories/RUSTSEC-2026-0190) and
+  [RUSTSEC-2026-0486](https://rustsec.org/advisories/RUSTSEC-2026-0486) are
+  warnings for anyhow and rustix. Both crates are outside the normal and
+  build dependency graph of the shipped gdstyle CLI. CI accepts these
+  warnings only for the same SHA-pinned upstream lockfile.

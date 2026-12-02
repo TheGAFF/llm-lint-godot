@@ -51,17 +51,20 @@ def check_tree(revision: str, blobs: set[str]) -> list[str]:
         mode, kind, oid = header.decode().split()
         name = raw_path.decode()
         path = PurePosixPath(name)
+        safe_name = SECRETS.sub(b"[redacted]", raw_path).decode()
+        label = f"{revision}:{safe_name!r}"
         if (
             kind != "blob"
             or mode not in {"100644", "100755"}
             or any(part.lower() in LOCAL_DIRECTORIES for part in path.parts)
+            or tuple(part.lower() for part in path.parts[:2]) == ("tools", "private-release")
             or path.name.lower().startswith((".env", ".codex-"))
             or path.suffix.lower() in LOCAL_SUFFIXES
         ):
-            raise SystemExit(f"Unexpected public source entry {revision}:{name}")
-        check_content(f"{revision}:{name}", raw_path)
+            raise SystemExit(f"Unexpected public source entry {label}")
+        check_content(label, raw_path)
         if oid not in blobs:
-            check_content(f"{revision}:{name}", output("git", "cat-file", "blob", oid))
+            check_content(label, output("git", "cat-file", "blob", oid))
             blobs.add(oid)
         files.append(name)
     return files

@@ -100,6 +100,14 @@
     "configurable": true
   },
   {
+    "id": "architecture/dictionary-contract",
+    "description": "Use named models for fixed-field dictionary contracts and concrete types for lookup maps.",
+    "default": "off",
+    "source": "custom",
+    "options": [],
+    "configurable": true
+  },
+  {
     "id": "architecture/document-blueprint",
     "description": "Each document follows its role-specific ordered heading blueprint.",
     "default": "error",
@@ -118,6 +126,14 @@
   {
     "id": "architecture/document-metadata",
     "description": "Role documents require valid, nonfuture reviewed dates and strict TOML review metadata.",
+    "default": "error",
+    "source": "custom",
+    "options": [],
+    "configurable": true
+  },
+  {
+    "id": "architecture/document-reference",
+    "description": "Maintained Markdown must reference existing, exactly cased project files, headings and used assets.",
     "default": "error",
     "source": "custom",
     "options": [],
@@ -164,6 +180,17 @@
     "default": "error",
     "source": "custom",
     "options": [],
+    "configurable": true
+  },
+  {
+    "id": "architecture/duplicate-constant",
+    "description": "Share identical string constants and same-named numeric constants in a *_constants.gd module or enum instead of duplicating them across files.",
+    "default": "error",
+    "source": "custom",
+    "options": [
+      "minFiles",
+      "allowedStrings"
+    ],
     "configurable": true
   },
   {
@@ -236,6 +263,28 @@
     "default": "error",
     "source": "custom",
     "options": [],
+    "configurable": true
+  },
+  {
+    "id": "architecture/magic-number",
+    "description": "Extract non-trivial numeric literals to a named constant, enum, or shared *_constants.gd module.",
+    "default": "error",
+    "source": "custom",
+    "options": [
+      "allowedNumbers"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "architecture/magic-string",
+    "description": "Extract inline magic string and StringName literals to a shared enum, typed StringName constant, or class constant.",
+    "default": "error",
+    "source": "custom",
+    "options": [
+      "allowedStrings",
+      "allowedCalls",
+      "checkProse"
+    ],
     "configurable": true
   },
   {
@@ -357,6 +406,14 @@
   {
     "id": "architecture/testing-name",
     "description": "test_*.gd, *_test_factory.gd or *_test_harness.gd",
+    "default": "error",
+    "source": "custom",
+    "options": [],
+    "configurable": true
+  },
+  {
+    "id": "architecture/unused-asset",
+    "description": "Remove imported assets with no reachable Godot consumer from authored roots.",
     "default": "error",
     "source": "custom",
     "options": [],
@@ -772,7 +829,7 @@
   },
   {
     "id": "gdstyle/quality/max-file-length",
-    "description": "Files must not exceed max length (default: 1000 lines)",
+    "description": "Files must not exceed max length (default: 2000 lines)",
     "default": "error",
     "source": "upstream",
     "options": [
@@ -783,7 +840,7 @@
   },
   {
     "id": "gdstyle/quality/max-function-length",
-    "description": "Functions must not exceed max length (default: 50 lines)",
+    "description": "Functions must not exceed max length (default: 200 lines)",
     "default": "error",
     "source": "upstream",
     "options": [

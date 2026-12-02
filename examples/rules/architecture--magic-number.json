@@ -1,0 +1,25 @@
+{
+  "rule": "architecture/magic-number",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n",
+      "src/features/combat/models/boss_move_model.gd": "class_name BossMoveModel\nextends RefCounted\n\nconst MILLI_SCALE: float = 1000.0\n\nfunc to_seconds(milli: int) -> float:\n\treturn float(milli) / MILLI_SCALE\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n",
+      "src/features/combat/models/boss_move_model.gd": "class_name BossMoveModel\nextends RefCounted\n\nfunc to_seconds(milli: int) -> float:\n\treturn float(milli) / 1000.0\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/combat/models/boss_move_model.gd",
+    "line": 5
+  }
+}

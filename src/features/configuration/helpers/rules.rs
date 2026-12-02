@@ -1,40 +1,114 @@
 use crate::shared::models::Outcome;
-use std::collections::BTreeMap;
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::OnceLock,
+};
 
 pub use super::super::models::{RuleOverride, RuleSetting};
 
+pub(crate) struct RuleMeta {
+    pub default: String,
+    pub configurable: bool,
+    pub options: Vec<String>,
+}
+
+struct RulesCatalog {
+    entries: Vec<serde_json::Value>,
+    by_id: HashMap<String, RuleMeta>,
+}
+
 pub fn matches(pattern: &str, path: &str) -> bool {
-    let pattern: Vec<_> = pattern.split('/').collect();
-    let path: Vec<_> = path.split('/').collect();
-    let mut state = vec![vec![false; path.len() + 1]; pattern.len() + 1];
-    state[0][0] = true;
-    for (i, part) in pattern.iter().enumerate() {
-        for j in 0..=path.len() {
-            if *part == "**" {
-                state[i + 1][j] = state[i][j] || (j > 0 && state[i + 1][j - 1]);
-            } else if j > 0 {
-                state[i + 1][j] = state[i][j - 1] && segment_matches(part, path[j - 1]);
-            }
+    let mut pat = Some(pattern);
+    let mut text = Some(path);
+    let mut star_pat: Option<Option<&str>> = None;
+    let mut star_text: Option<&str> = None;
+    loop {
+        let mut next_pat = pat;
+        let pat_seg = next_segment(&mut next_pat);
+        if pat_seg == Some("**") {
+            pat = next_pat;
+            star_pat = Some(pat);
+            star_text = text;
+            continue;
+        }
+        let mut next_text = text;
+        let Some(text_seg) = next_segment(&mut next_text) else {
+            return pat_seg.is_none();
+        };
+        if pat_seg.is_some_and(|seg| segment_matches(seg, text_seg)) {
+            pat = next_pat;
+            text = next_text;
+            continue;
+        }
+        let Some(saved_pat) = star_pat else {
+            return false;
+        };
+        if next_segment(&mut star_text).is_none() {
+            return false;
+        }
+        pat = saved_pat;
+        text = star_text;
+    }
+}
+
+pub(crate) fn glob_prefix(pattern: &str) -> &str {
+    let Some(index) = pattern.find(['*', '?']) else {
+        return pattern;
+    };
+    let prefix = &pattern[..index];
+    if pattern[index..].starts_with("**") {
+        prefix.trim_end_matches('/')
+    } else {
+        prefix
+    }
+}
+
+fn next_segment<'a>(rest: &mut Option<&'a str>) -> Option<&'a str> {
+    let current = (*rest)?;
+    match current.split_once('/') {
+        Some((head, tail)) => {
+            *rest = Some(tail);
+            Some(head)
+        }
+        None => {
+            *rest = None;
+            Some(current)
         }
     }
-    state[pattern.len()][path.len()]
 }
 
 fn segment_matches(pattern: &str, path: &str) -> bool {
-    let pattern: Vec<_> = pattern.chars().collect();
-    let path: Vec<_> = path.chars().collect();
-    let mut state = vec![vec![false; path.len() + 1]; pattern.len() + 1];
-    state[0][0] = true;
-    for (i, part) in pattern.iter().enumerate() {
-        for j in 0..=path.len() {
-            state[i + 1][j] = match part {
-                '*' => state[i][j] || (j > 0 && state[i + 1][j - 1]),
-                '?' => j > 0 && state[i][j - 1],
-                _ => j > 0 && state[i][j - 1] && *part == path[j - 1],
-            };
+    let mut pat = pattern;
+    let mut text = path;
+    let mut star_pat: Option<&str> = None;
+    let mut star_text = "";
+    loop {
+        if let Some(rest) = pat.strip_prefix('*') {
+            star_pat = Some(rest);
+            star_text = text;
+            pat = rest;
+            continue;
         }
+        let Some(t_ch) = text.chars().next() else {
+            return pat.is_empty();
+        };
+        if let Some(p_ch) = pat.chars().next()
+            && (p_ch == '?' || p_ch == t_ch)
+        {
+            pat = &pat[p_ch.len_utf8()..];
+            text = &text[t_ch.len_utf8()..];
+            continue;
+        }
+        let Some(saved_pat) = star_pat else {
+            return false;
+        };
+        let Some(skip) = star_text.chars().next() else {
+            return false;
+        };
+        star_text = &star_text[skip.len_utf8()..];
+        pat = saved_pat;
+        text = star_text;
     }
-    state[pattern.len()][path.len()]
 }
 
 pub fn level<'a>(
@@ -59,18 +133,54 @@ pub fn level<'a>(
     result
 }
 
-pub fn catalog() -> Outcome<Vec<serde_json::Value>> {
-    Ok(serde_json::from_str(include_str!(
-        "../../../../policy/rules.json"
-    ))?)
+fn parse_rules_catalog() -> Result<RulesCatalog, String> {
+    let entries: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../../../../policy/rules.json"))
+            .map_err(|error| format!("Invalid rules catalog: {error}"))?;
+    let mut by_id = HashMap::with_capacity(entries.len());
+    for entry in &entries {
+        let Some(id) = entry["id"].as_str() else {
+            continue;
+        };
+        let options = entry["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item.as_str().map(str::to_owned))
+            .collect();
+        by_id.insert(
+            id.to_owned(),
+            RuleMeta {
+                default: entry["default"].as_str().unwrap_or("error").to_owned(),
+                configurable: entry["configurable"] != false,
+                options,
+            },
+        );
+    }
+    Ok(RulesCatalog { entries, by_id })
+}
+
+fn rules_catalog() -> Outcome<&'static RulesCatalog> {
+    static CATALOG: OnceLock<Result<RulesCatalog, String>> = OnceLock::new();
+    CATALOG
+        .get_or_init(parse_rules_catalog)
+        .as_ref()
+        .map_err(|error| error.clone().into())
+}
+
+pub fn catalog() -> Outcome<&'static [serde_json::Value]> {
+    Ok(&rules_catalog()?.entries)
+}
+
+pub(crate) fn lookup(id: &str) -> Outcome<Option<&'static RuleMeta>> {
+    Ok(rules_catalog()?.by_id.get(id))
 }
 
 pub fn rules_validity(
     rules: &BTreeMap<String, RuleSetting>,
     overrides: &[RuleOverride],
 ) -> Outcome<()> {
-    let catalog = catalog()?;
-    validate_map(rules, &catalog, false)?;
+    validate_map(rules, false)?;
     for entry in overrides {
         if entry.includes.is_empty()
             || entry.includes.iter().any(|path| {
@@ -86,26 +196,20 @@ pub fn rules_validity(
                 "Rule overrides require project-relative glob patterns using *, ** or ?".into(),
             );
         }
-        validate_map(&entry.rules, &catalog, true)?;
+        validate_map(&entry.rules, true)?;
     }
     Ok(())
 }
 
-fn validate_map(
-    rules: &BTreeMap<String, RuleSetting>,
-    catalog: &[serde_json::Value],
-    scoped: bool,
-) -> Outcome<()> {
+fn validate_map(rules: &BTreeMap<String, RuleSetting>, scoped: bool) -> Outcome<()> {
     for (id, setting) in rules {
-        let definition = catalog
-            .iter()
-            .find(|entry| entry["id"].as_str() == Some(id))
-            .ok_or_else(|| format!("Unknown rule: {id}; run the rules command"))?;
+        let definition =
+            lookup(id)?.ok_or_else(|| format!("Unknown rule: {id}; run the rules command"))?;
         if let Some(level) = setting.level() {
             if !["off", "warn", "error"].contains(&level) {
                 return Err(format!("Invalid level for {id}: expected off, warn or error").into());
             }
-            if definition["configurable"] == false && level != "error" {
+            if !definition.configurable && level != "error" {
                 return Err(
                     format!("{id} is an input-integrity check and must remain error").into(),
                 );
@@ -136,7 +240,7 @@ pub fn threshold(
 fn validate_options(
     id: &str,
     setting: &RuleSetting,
-    definition: &serde_json::Value,
+    definition: &RuleMeta,
     scoped: bool,
 ) -> Outcome<()> {
     let RuleSetting::Detailed(value) = setting else {
@@ -145,14 +249,14 @@ fn validate_options(
     if value.level.is_none() && value.options.is_empty() {
         return Err(format!("Empty rule setting: {id}").into());
     }
-    if super::contracts::validity(id, &value.options)? {
+    if super::contracts::validity(id, &value.options)?
+        || super::magic_literals::validity(id, &value.options)?
+    {
         return Ok(());
     }
     for (key, value) in &value.options {
         if (scoped && !id.starts_with("architecture/"))
-            || !definition["options"]
-                .as_array()
-                .is_some_and(|keys| keys.iter().any(|item| item == key))
+            || !definition.options.iter().any(|item| item == key)
             || !value.as_u64().is_some_and(|number| number > 0)
         {
             return Err(format!("Unsupported option {key} for {id}; native thresholds are project-wide positive integers").into());

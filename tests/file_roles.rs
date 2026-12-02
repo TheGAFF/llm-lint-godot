@@ -9,6 +9,7 @@ use support::{project, write};
 fn all_file_roles_accept_nested_assets_without_reading_binary_bytes() {
     let root = tempfile::tempdir().unwrap();
     let project = project(root.path(), "");
+    let mut references = String::from("[gd_scene format=3]\n");
     for path in [
         "src/features/content/resources/levels/addition/addition_01_level_resource.tres",
         "src/app/scenes/menu/main_scene.tscn",
@@ -20,10 +21,23 @@ fn all_file_roles_accept_nested_assets_without_reading_binary_bytes() {
         "src/features/run/testing/fixtures/pre_migration_fixture.json",
     ] {
         write(root.path(), path, "");
+        if !path.ends_with(".tscn") && !path.ends_with(".json") {
+            references.push_str(&format!(
+                "[ext_resource path=\"res://{path}\" id=\"{}\"]\n",
+                references.lines().count()
+            ));
+        }
         if !path.ends_with(".tres") && !path.ends_with(".tscn") {
             std::fs::write(root.path().join(path), [0xff, 0, 0xfe]).unwrap();
         }
     }
+    let scene = "src/app/scenes/menu/main_scene.tscn";
+    write(root.path(), scene, &references);
+    write(
+        root.path(),
+        "project.godot",
+        &format!("[application]\nrun/main_scene=\"res://{scene}\"\n"),
+    );
     let report = analyze_project(&project, &[]).unwrap();
     assert_eq!(report.errors, 0, "{:?}", report.diagnostics);
     assert_eq!(report.scanned_files, 9);
@@ -179,6 +193,11 @@ fn explicit_classifications_exclusions_and_levels_work_for_asset_targets() {
     );
     let path = "src/features/ui/assets/legacy/play.svg";
     write(root.path(), path, "");
+    write(
+        root.path(),
+        "project.godot",
+        &format!("[application]\nconfig/icon=\"res://{path}\"\n"),
+    );
     let report = analyze_project(&project, &[path.into()]).unwrap();
     assert_eq!(report.errors, 0);
     assert_eq!(report.warnings, 1);

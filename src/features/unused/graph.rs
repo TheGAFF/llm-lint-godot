@@ -1,9 +1,14 @@
+pub(super) mod consumers;
+
 use super::{
     ALL_KINDS, Finding, Gap, Kind, Options, inputs,
     release::{self, Advisory, Retention, RetentionKind},
 };
 use crate::{
-    features::configuration::{helpers::inside, models::Project},
+    features::{
+        architecture::helpers::ScriptTrees,
+        configuration::{helpers::inside, models::Project},
+    },
     shared::models::{Corpus, Outcome, Reference, Source},
 };
 use std::{
@@ -14,6 +19,7 @@ use std::{
 pub(super) struct Graph<'a> {
     project: &'a Project,
     corpus: &'a Corpus,
+    trees: &'a ScriptTrees,
     files: BTreeSet<&'a str>,
     sources: BTreeMap<&'a str, &'a Source>,
     classes: BTreeMap<&'a str, Vec<&'a str>>,
@@ -26,17 +32,8 @@ pub(super) struct Graph<'a> {
 }
 
 impl<'a> Graph<'a> {
-    pub(super) fn build(
-        project: &'a Project,
-        corpus: &'a Corpus,
-        config_name: &str,
-    ) -> Outcome<Self> {
-        let files: BTreeSet<_> = corpus
-            .paths
-            .iter()
-            .map(String::as_str)
-            .filter(|path| project.root.join(path).is_file())
-            .collect();
+    fn index(project: &'a Project, corpus: &'a Corpus, trees: &'a ScriptTrees) -> Self {
+        let files: BTreeSet<_> = corpus.files.iter().map(String::as_str).collect();
         let sources: BTreeMap<_, _> = corpus
             .sources
             .iter()
@@ -50,20 +47,30 @@ impl<'a> Graph<'a> {
             }
         }
         let file_count = files.len();
-        let release_assets = release::load(project, &files)?;
-        let mut graph = Self {
+        Self {
             project,
             corpus,
+            trees,
             files,
             sources,
             classes,
-            release_assets,
+            release_assets: BTreeMap::new(),
             runtime_release_assets: BTreeSet::new(),
             file_count,
             reachable: BTreeSet::new(),
             roots: BTreeSet::new(),
             gaps: Vec::new(),
-        };
+        }
+    }
+
+    pub(super) fn build(
+        project: &'a Project,
+        corpus: &'a Corpus,
+        trees: &'a ScriptTrees,
+        config_name: &str,
+    ) -> Outcome<Self> {
+        let mut graph = Self::index(project, corpus, trees);
+        graph.release_assets = release::load(project, &graph.files)?;
         let runtime = graph.select_roots(config_name)?;
         graph.walk(
             runtime.iter().copied().collect(),
@@ -115,7 +122,7 @@ impl<'a> Graph<'a> {
         let mut roots = BTreeSet::new();
         let mut runtime = BTreeSet::new();
         if let Some(source) = self.sources.get("project.godot") {
-            self.project_roots(&source.text, &mut roots, &mut runtime);
+            self.project_roots(&source.text, &mut roots, &mut runtime, |_, _| true);
         }
         self.config_roots(&mut roots, config_name);
         let presets = self
@@ -198,10 +205,14 @@ impl<'a> Graph<'a> {
         text: &str,
         roots: &mut BTreeSet<&'a str>,
         runtime: &mut BTreeSet<&'a str>,
+        accepts: impl Fn(&str, &str) -> bool,
     ) {
-        let values = inputs::settings(text).flat_map(|(line, section, _, value)| {
-            inputs::strings(value).map(move |value| (line, section, value.trim_start_matches('*')))
-        });
+        let values = inputs::settings(text)
+            .filter(|(_, section, key, _)| accepts(section, key))
+            .flat_map(|(line, section, _, value)| {
+                inputs::strings(value)
+                    .map(move |value| (line, section, value.trim_start_matches('*')))
+            });
         for (line, section, raw) in values {
             if !is_resource(raw) && section != "autoload" {
                 continue;
@@ -388,7 +399,7 @@ impl<'a> Graph<'a> {
                 );
             }
         }
-        for (line, value) in inputs::script_io(&source.text)? {
+        for (line, value) in inputs::script_io(&source.text, self.trees.get(path))? {
             self.io_reference(source, line, &value, edges);
         }
         Ok(())
@@ -414,13 +425,7 @@ impl<'a> Graph<'a> {
         let item = source
             .functions
             .iter()
-            .filter(|function| {
-                function.line <= line
-                    && function
-                        .tokens
-                        .last()
-                        .is_some_and(|token| token.end_line >= line)
-            })
+            .filter(|function| function.line <= line && function.end_line >= line)
             .max_by_key(|function| function.line)
             .map_or("<script>", |function| function.name.as_str());
         if !self.expand_load(path, item, edges) {

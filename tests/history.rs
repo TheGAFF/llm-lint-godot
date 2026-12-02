@@ -163,7 +163,7 @@ fn warnings_and_duplicate_locations_are_saved_and_incomplete_runs_are_excluded()
     );
     let root = fixture.path();
     write(root, SCRIPT, TYPE_HINT);
-    let duplicate = "extends RefCounted\n\n\nstatic func calculate(input: int) -> int:\n\tvar total: int = input + 1\n\ttotal += 2\n\ttotal *= 3\n\treturn total\n";
+    let duplicate = "extends RefCounted\n\n\nstatic func calculate(input: int) -> int:\n\tvar total: int = input + 1\n\ttotal += 2\n\ttotal *= 2\n\treturn total\n";
     let left = "src/features/ui/testing/one_test_harness.gd";
     let right = "src/features/ui/testing/two_test_harness.gd";
     write(root, left, duplicate);

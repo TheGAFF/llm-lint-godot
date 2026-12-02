@@ -1,4 +1,4 @@
-pub type Outcome<T> = Result<T, Box<dyn std::error::Error>>;
+pub type Outcome<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct Diagnostic {
@@ -39,6 +39,13 @@ pub struct SourceChanges {
     pub declarations_changed: bool,
 }
 
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+pub struct AssetCoverageGap {
+    pub path: String,
+    pub line: usize,
+    pub message: String,
+}
+
 #[derive(Debug, serde::Serialize)]
 pub struct ArchitectureReport {
     pub version: u8,
@@ -49,6 +56,8 @@ pub struct ArchitectureReport {
     pub warnings: usize,
     pub counts: std::collections::BTreeMap<String, usize>,
     pub diagnostics: Vec<Diagnostic>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub asset_coverage_gaps: Vec<AssetCoverageGap>,
 }
 
 #[derive(Clone, Debug)]
@@ -56,7 +65,7 @@ pub struct Token {
     /// Lexical local/parameter binding; members, APIs and types never acquire one.
     pub binding: Option<usize>,
     pub text: String,
-    pub kind: String,
+    pub kind: &'static str,
     pub start: usize,
     pub end: usize,
     pub line: usize,
@@ -73,9 +82,10 @@ pub struct Function {
     pub name: String,
     pub static_method: bool,
     pub line: usize,
+    pub end_line: usize,
     pub column: usize,
     pub tokens: Vec<Token>,
-    pub shape: Vec<String>,
+    pub shape: Vec<&'static str>,
     pub blockers: Vec<String>,
 }
 
@@ -137,6 +147,7 @@ pub struct Corpus {
     pub documents: Vec<Source>,
     pub excluded_sources: Vec<Source>,
     pub paths: std::collections::BTreeSet<String>,
+    pub files: std::collections::BTreeSet<String>,
     pub empty_directories: std::collections::BTreeSet<String>,
     pub uids: std::collections::BTreeMap<String, String>,
 }

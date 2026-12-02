@@ -139,3 +139,34 @@ fn duplicate_declarations_and_absolute_targets_fail() {
         assert!(discover_project(root.path(), None).is_err());
     }
 }
+
+#[test]
+fn default_native_length_limits_are_emitted_and_overridable() {
+    let cases = [
+        ("", 2000, 200),
+        ("[style]\nmax_line_length=100\n", 2000, 200),
+        (
+            "[style]\nmax_file_length=1500\nmax_function_length=120\n",
+            1500,
+            120,
+        ),
+        (
+            "[rules.'gdstyle/quality/max-file-length']\noptions={max_file_length=1200}\n[rules.'gdstyle/quality/max-function-length']\noptions={max_function_length=80}\n",
+            1200,
+            80,
+        ),
+    ];
+    for (config, expected_file, expected_function) in cases {
+        let root = tempfile::tempdir().unwrap();
+        let configured = project(root.path(), config);
+        assert_eq!(configured.settings.style["max_file_length"], expected_file);
+        assert_eq!(
+            configured.settings.style["max_function_length"],
+            expected_function
+        );
+        let generated = std::fs::read_to_string(root.path().join("gdstyle.toml")).unwrap();
+        assert!(generated.contains(&format!("max_file_length = {expected_file}\n")));
+        assert!(generated.contains(&format!("max_function_length = {expected_function}\n")));
+        sync_project(&configured, true).unwrap();
+    }
+}

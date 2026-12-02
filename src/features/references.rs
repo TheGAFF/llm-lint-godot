@@ -4,7 +4,7 @@ mod report;
 mod serialized;
 
 use crate::features::{
-    architecture::helpers::{identity, parsed_corpus},
+    architecture::helpers::{identity, parsed_corpus_for},
     configuration::{
         helpers::{discover_settings, safe_path, target_paths},
         models::Project,
@@ -32,7 +32,7 @@ pub(crate) fn run(args: &[String], config: Option<&Path>) -> Outcome<i32> {
         return Err(format!("Usage: godot-llm-lint {USAGE}").into());
     }
     let project = discover_settings(&std::env::current_dir()?, config)?;
-    let (corpus, trees) = parsed_corpus(&project)?;
+    let (corpus, trees) = parsed_corpus_for(&project, false)?;
     let subject = subject(&project, &corpus, query)?;
     let mut report = Report::new(subject);
     collect::find(&project, &corpus, &trees, &mut report)?;
@@ -58,7 +58,7 @@ fn subject(project: &Project, corpus: &Corpus, query: &str) -> Outcome<Subject> 
     } else {
         target_paths(project, &[query.replace('\\', "/")])?.remove(0)
     };
-    if !corpus.paths.contains(&path) || !project.root.join(&path).is_file() {
+    if !corpus.files.contains(&path) {
         return Err(format!("Not an indexed project file: {query}").into());
     }
     let mut source = parse_text(&path, String::new());

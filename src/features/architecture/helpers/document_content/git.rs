@@ -66,7 +66,6 @@ impl GitBaseline {
             &document,
             &markdown::declarations(&document),
             &tree.paths,
-            |_| true,
             &mut Vec::new(),
         )
         .ok_or("Invalid Key Files declarations at the Git baseline")?;
@@ -152,7 +151,7 @@ fn command(root: &Path) -> Outcome<Command> {
     Ok(git)
 }
 
-fn output(root: &Path, args: &[&str]) -> Outcome<Vec<u8>> {
+pub(super) fn output(root: &Path, args: &[&str]) -> Outcome<Vec<u8>> {
     let result = command(root)?.args(args).output()?;
     if !result.status.success() {
         return Err(String::from_utf8_lossy(&result.stderr)

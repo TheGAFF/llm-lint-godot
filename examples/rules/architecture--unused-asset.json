@@ -1,0 +1,27 @@
+{
+  "rule": "architecture/unused-asset",
+  "passing": {
+    "args": [],
+    "files": {
+      "llm-lint.godot.toml": "version = 1\n",
+      "project.godot": "[application]\nconfig/icon=\"res://src/shared/portraits/leaf_icon.png\"\n",
+      "src/shared/portraits/leaf_icon.png": "texture"
+    },
+    "operation": "architecture"
+  },
+  "failing": {
+    "args": [],
+    "files": {
+      "llm-lint.godot.toml": "version = 1\n",
+      "project.godot": "[application]\n",
+      "src/shared/portraits/leaf_icon.png": "texture"
+    },
+    "operation": "architecture"
+  },
+  "expected": {
+    "path": "src/shared/portraits/leaf_icon.png",
+    "line": 1,
+    "item": "<asset>",
+    "severity": "error"
+  }
+}

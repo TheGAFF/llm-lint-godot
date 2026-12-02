@@ -5,12 +5,13 @@ use std::{
     env, fs, io,
     path::{Path, PathBuf},
     process::Command,
+    sync::OnceLock,
 };
 
 pub(crate) const VERSION: &str = "0.8.0";
 pub(crate) const LEGACY_VERSION: &str = "0.3.1";
 
-pub fn release_for_host() -> Outcome<Release> {
+pub fn release_for_host() -> Outcome<&'static Release> {
     let target = match (env::consts::OS, env::consts::ARCH) {
         ("windows", "x86_64") => "x86_64-pc-windows-msvc",
         ("linux", "x86_64") => "x86_64-unknown-linux-gnu",
@@ -21,10 +22,18 @@ pub fn release_for_host() -> Outcome<Release> {
                 .into(),
         ),
     };
-    let releases: Vec<Release> =
-        serde_json::from_str(include_str!("../../../../policy/gdstyle-release.json"))?;
+    static RELEASES: OnceLock<Result<Vec<Release>, String>> = OnceLock::new();
+    let releases = RELEASES
+        .get_or_init(|| {
+            serde_json::from_str::<Vec<Release>>(include_str!(
+                "../../../../policy/gdstyle-release.json"
+            ))
+            .map_err(|error| format!("Invalid gdstyle release manifest: {error}"))
+        })
+        .as_deref()
+        .map_err(|error| -> Box<dyn std::error::Error + Send + Sync> { error.clone().into() })?;
     releases
-        .into_iter()
+        .iter()
         .find(|release| release.target == target)
         .ok_or_else(|| "Missing release manifest".into())
 }
@@ -52,7 +61,7 @@ impl NativeOverride {
             Some(_) => {
                 return Err("--gdstyle-sha256 requires a 64-digit hexadecimal SHA-256".into());
             }
-            None => release_for_host()?.executable_sha256,
+            None => release_for_host()?.executable_sha256.clone(),
         };
         Ok(Some(Self {
             path: start.join(executable),

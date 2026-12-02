@@ -6,12 +6,12 @@ The CLI runs locally and requires no model service or API key. Pin the version i
 
 ## Install
 
-Download the archive and its matching `.sha256` file from the [v0.6.0 GitHub release](https://github.com/TheGAFF/llm-lint-godot/releases/tag/v0.6.0). Choose Windows x64, Linux x64, macOS Intel, or macOS Apple Silicon. Verify the archive before extracting it.
+Download the archive and its matching `.sha256` file from the [v0.7.0 GitHub release](https://github.com/TheGAFF/llm-lint-godot/releases/tag/v0.7.0). Choose Windows x64, Linux x64, macOS Intel, or macOS Apple Silicon. Verify the archive before extracting it.
 
 Run these commands from the download directory in Windows PowerShell.
 
 ```powershell
-$archive = 'godot-llm-lint-v0.6.0-x86_64-pc-windows-msvc.zip'
+$archive = 'godot-llm-lint-v0.7.0-x86_64-pc-windows-msvc.zip'
 $expected = ((Get-Content "$archive.sha256" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ine $expected) {
     throw 'Archive checksum mismatch'
@@ -22,7 +22,7 @@ Expand-Archive $archive
 On Linux, run these commands with the archive you downloaded.
 
 ```sh
-archive=godot-llm-lint-v0.6.0-x86_64-unknown-linux-gnu.tar.gz
+archive=godot-llm-lint-v0.7.0-x86_64-unknown-linux-gnu.tar.gz
 sha256sum -c "$archive.sha256" && tar -xzf "$archive"
 ```
 
@@ -34,7 +34,7 @@ You can also build from the release tag on any of these platforms. Install Rust 
 
 ```sh
 rustup toolchain install 1.99.0
-cargo +1.99.0 install --git https://github.com/TheGAFF/llm-lint-godot.git --tag v0.6.0 --locked
+cargo +1.99.0 install --git https://github.com/TheGAFF/llm-lint-godot.git --tag v0.7.0 --locked
 godot-llm-lint --version
 ```
 
@@ -55,7 +55,17 @@ Try the commands from the [minimal example project](examples/quickstart/) for a 
 
 Edit `llm-lint.godot.toml` for configuration changes and run `godot-llm-lint sync` to refresh `gdstyle.toml`. Checks are read-only by default.
 
+Submit one logical target set per invocation so discovery, native lint and formatter startup are shared:
+
+```sh
+godot-llm-lint check src/features/combat src/shared/models/player_model.gd --timings
+```
+
+Native lint and formatting checks automatically batch targets within a Windows-safe command-line budget. Formatting findings keep each file's configured severity; `off` files skip formatting. `--timings` reports phase costs on stderr. See [scoped checks and batching](docs/usage.md#scoped-checks-and-batching).
+
 Use [opt-in lint history](docs/usage.md#lint-history) to record full checks locally and compare results by rule, model, and baseline run.
+
+Normal checks reject unreachable game assets and broken Markdown references. [Asset and Markdown rules](docs/usage.md#asset-and-markdown-errors-in-normal-checks)
 
 On a build from this checkout, run [`godot-llm-lint unused --kind asset`](docs/usage.md#find-unused-content) to review potentially unused assets in size order. Run `godot-llm-lint unused` to include unreachable Godot files and unreferenced GDScript declarations.
 
@@ -105,6 +115,9 @@ In the tables, `…` marks an omitted path prefix, `↵` a newline, `⇥` a tab,
 | [member-underscore-required](docs/rules.md#architecturemember-underscore-required) | File-local `var cooldown: float` and `func recalculate_path()` look public | `var _cooldown: float` and `func _recalculate_path()` |
 | [private-member-access](docs/rules.md#architectureprivate-member-access) | Another script calls `spawner._recalculate_path()` | Expose `recalculate_path()`; call `spawner.recalculate_path()` |
 | [local-variable-snake-case](docs/rules.md#architecturelocal-variable-snake-case) | Function-local `var _SpawnCount: int = 99` | `var spawn_count: int = 99` |
+| [magic-string](docs/rules.md#architecturemagic-string) | `if kind in ["beam", "supernova"]:` | `if kind in BossMoveConstants.SPEED_SCALED:` |
+| [magic-number](docs/rules.md#architecturemagic-number) | `return float(milli) / 1000.0` | `return float(milli) / MILLI_SCALE` |
+| [duplicate-constant](docs/rules.md#architectureduplicate-constant) | `const _BEAM = "beam"` in two scripts | Share `BossMoveConstants.BEAM` in one `*_constants.gd` module |
 | [mapper-return-type](docs/rules.md#architecturemapper-return-type) | `func map_user_dto() -> Array[UserDto]:` | `func map_user_dtos() -> Array[UserDto]:` |
 | [mapper-output-declaration](docs/rules.md#architecturemapper-output-declaration) | `func map_user_dto() -> UserDto:`, but `UserDto` is undeclared | Declare `class UserDto:`<br>`⇥extends RefCounted`, or resolve an existing class |
 
@@ -168,8 +181,8 @@ Numeric limits are configurable. Large bodies below are summarized rather than p
 | [quality/empty-function](docs/rules.md#gdstylequalityempty-function) **opt-in** | `func save_run() -> void:↵⇥pass` | Implement `save_run()` or remove the unused stub |
 | [quality/no-debug-print](docs/rules.md#gdstylequalityno-debug-print) **opt-in** | `print_debug("HERE!!!", player, enemies)` left in production | Remove the debugging call |
 | [quality/max-parameters](docs/rules.md#gdstylequalitymax-parameters) | `func spawn(x, y, hp, speed, damage, armor, tier, color):` (8 parameters; default limit: 5) | `func spawn(spec: SpawnModel) -> void:` |
-| [quality/max-function-length](docs/rules.md#gdstylequalitymax-function-length) | `tick()`: 500 lines (default limit: 50) | Extract focused `_move()`, `_target()`, `_attack()` helpers, each below the limit |
-| [quality/max-file-length](docs/rules.md#gdstylequalitymax-file-length) | `everything_node.gd`: 10,000 lines (default limit: 1,000) | Split into `player_node.gd`, `combat_service.gd` and other focused scripts below the limit |
+| [quality/max-function-length](docs/rules.md#gdstylequalitymax-function-length) | `tick()`: 500 lines (default limit: 200) | Extract focused `_move()`, `_target()`, `_attack()` helpers, each below the limit |
+| [quality/max-file-length](docs/rules.md#gdstylequalitymax-file-length) | `everything_node.gd`: 10,000 lines (default limit: 2,000) | Split into `player_node.gd`, `combat_service.gd` and other focused scripts below the limit |
 | [quality/max-nesting-depth](docs/rules.md#gdstylequalitymax-nesting-depth) | 20 nested `if` / `for` blocks in one function | Guard clauses and extracted helpers; at most 2 nested blocks here |
 | [quality/max-branches](docs/rules.md#gdstylequalitymax-branches) | `handle_action()`: 200 `if` / `elif` branches | Dispatch through `_handlers[action].call()` or focused handlers |
 | [quality/max-returns](docs/rules.md#gdstylequalitymax-returns) | `calculate_damage()`: 200 return statements | Separate calculation steps; one final `return damage` |
@@ -207,7 +220,7 @@ Numeric limits are configurable. Large bodies below are summarized rather than p
 | [format/trailing-newline](docs/rules.md#gdstyleformattrailing-newline) | `return hp↵↵` at end of file | `return hp↵` |
 | [format/trailing-whitespace](docs/rules.md#gdstyleformattrailing-whitespace) | `return hp···↵` | `return hp↵` |
 
-The [usage guide](docs/usage.md) covers rule settings, file roles, Markdown, and duplicate review. See the [full rule reference](docs/rules.md) for details and the [v0.6.0 release notes](docs/releases/v0.6.0.md) for upgrade steps.
+The [usage guide](docs/usage.md) covers rule settings, file roles, Markdown, and duplicate review. See the [full rule reference](docs/rules.md) for details and the [v0.5.0 release notes](docs/releases/v0.5.0.md) for upgrade steps.
 
 ## Rust development
 

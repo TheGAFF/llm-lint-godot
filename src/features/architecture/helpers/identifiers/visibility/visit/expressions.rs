@@ -1,3 +1,4 @@
+use super::super::dictionary_contract::Shape;
 use super::{Access, Scope, Value, Visit, children};
 use crate::features::architecture::helpers::identifiers::visibility::quoted;
 use tree_sitter::Node;
@@ -26,6 +27,16 @@ impl<'a> Visit<'a, '_> {
         }
         match name {
             "load" | "preload" => self.index.load_script(self.id, node),
+            "Dictionary" if self.index.dictionary_contract => {
+                Value::Dictionary(Shape::UntypedDictionary, None)
+            }
+            "Array"
+                if values
+                    .first()
+                    .is_some_and(|value| value.shape() == Shape::DictionaryArray) =>
+            {
+                Value::Dictionary(Shape::DictionaryArray, None)
+            }
             "Callable" => {
                 if let (Some(receiver), Some(name)) = (values.first(), arguments.get(1)) {
                     self.audit_computed(*receiver, *name, Access::Method);
@@ -50,13 +61,21 @@ impl<'a> Visit<'a, '_> {
     }
 
     pub(super) fn attribute(&mut self, node: Node<'a>, scope: &mut Scope<'a>) -> Value {
-        let mut parts = children(node)
-            .into_iter()
-            .filter(|part| part.kind() != "comment");
+        let mut parts = children(node).filter(|part| part.kind() != "comment");
         let Some(first) = parts.next() else {
             return Value::Unknown;
         };
-        let mut value = if first.kind() == "identifier" {
+        let binary_right = self
+            .index
+            .dictionary_contract
+            .then(|| self.postfix_operand(first))
+            .flatten();
+        let mut value = if let Some(right) = binary_right {
+            if let Some(left) = first.child_by_field_name("left") {
+                self.eval(left, scope);
+            }
+            self.eval(right, scope)
+        } else if first.kind() == "identifier" {
             let (found, value) = self.bare(first, scope, Access::Any);
             if !found && self.index.builtin(self.raw(first)) {
                 Value::Other
@@ -69,11 +88,33 @@ impl<'a> Visit<'a, '_> {
         for part in parts {
             value = self.attribute_part(value, part, scope);
         }
-        value
+        if binary_right.is_some() {
+            Value::Unknown
+        } else {
+            value
+        }
+    }
+
+    // The grammar can attach postfix access to a binary expression instead
+    // of its right operand. Resolve the receiver while retaining both visits.
+    fn postfix_operand(&self, node: Node<'a>) -> Option<Node<'a>> {
+        if node.kind() != "binary_operator" {
+            return None;
+        }
+        let operator = self.raw(node.child_by_field_name("op")?);
+        if matches!(operator, "as" | "is" | "is not") {
+            return None;
+        }
+        node.child_by_field_name("right")
     }
 
     fn attribute_part(&mut self, receiver: Value, part: Node<'a>, scope: &mut Scope<'a>) -> Value {
         let (arguments, values) = self.arguments(part, scope);
+        if let Value::Dictionary(Shape::TypedDictionary, Some(origin)) = receiver
+            && matches!(part.kind(), "identifier" | "attribute_subscript")
+        {
+            self.usage.dictionaries.record_maps.insert(origin);
+        }
         let (name, access) = match part.kind() {
             "identifier" => (part, Access::Any),
             "attribute_call" => {
@@ -113,9 +154,9 @@ impl<'a> Visit<'a, '_> {
     }
 
     pub(super) fn binary(&mut self, node: Node<'a>, scope: &mut Scope<'a>) -> Value {
-        if let Some(left) = node.child_by_field_name("left") {
-            self.eval(left, scope);
-        }
+        let left = node
+            .child_by_field_name("left")
+            .map_or(Value::Unknown, |left| self.eval(left, scope));
         let Some(right) = node.child_by_field_name("right") else {
             return Value::Unknown;
         };
@@ -124,7 +165,17 @@ impl<'a> Visit<'a, '_> {
             self.eval(right, scope);
         }
         if operator == "as" {
-            return self.index.type_value(self.id, self.raw(right), 0);
+            let ty = self
+                .index
+                .annotated(self.id, right, None)
+                .unwrap_or_else(|| self.index.type_value(self.id, self.raw(right), 0));
+            return if self.index.dictionary_contract
+                && matches!(self.raw(right), "Variant" | "Array")
+            {
+                left
+            } else {
+                ty
+            };
         }
         if !operator.starts_with("is") {
             self.eval(right, scope);

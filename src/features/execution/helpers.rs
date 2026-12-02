@@ -1,4 +1,5 @@
 mod batches;
+mod formatting;
 mod native;
 
 pub use native::native_checks;

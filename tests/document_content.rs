@@ -41,7 +41,7 @@ fn role_sections(role: &str) -> &'static str {
 
 fn document(role: &str, source: &str) -> String {
     format!(
-        "+++\nreviewed = \"2026-01-01\"\n+++\n# Checkpoint\n\n## Summary\n\nCheckpoint behavior and its review evidence.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `{source}` | Checkpoint implementation. |\n\n{}\n## Related Documents\n\n- [Project introduction](README.md).\n",
+        "+++\nreviewed = \"2026-01-01\"\n+++\n# Checkpoint\n\n## Summary\n\nCheckpoint behavior and its review evidence.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `{source}` | Checkpoint implementation. |\n\n{}\n## Related Documents\n\n- [Project introduction](#summary).\n",
         role_sections(role)
     )
 }
@@ -154,7 +154,7 @@ fn content_rules_are_errors_without_opt_in_and_checks_are_read_only() {
 fn metadata_rejects_invalid_dates_duplicates_unknowns_and_wrong_types() {
     let root = tempfile::tempdir().unwrap();
     let project = project(root.path(), "");
-    let original = document("decision", "historical/missing.gd");
+    let original = document("decision", "project.godot");
     for metadata in [
         "reviewed = \"2026-02-29\"",
         "reviewed = \"1900-02-29\"",
@@ -207,7 +207,7 @@ fn living_roles_require_a_reviewed_source_fingerprint() {
 fn blueprint_rejects_missing_reordered_duplicate_and_deep_headings() {
     let root = tempfile::tempdir().unwrap();
     let project = project(root.path(), "");
-    let original = document("decision", "historical/missing.gd");
+    let original = document("decision", "project.godot");
     for text in [
         original.replace("## Rationale", "## Explanation"),
         original
@@ -241,7 +241,7 @@ fn structures_reject_wrong_list_forms_tables_empty_sections_and_long_summary() {
         original.replace("| Path | Purpose |", "| File | Why |"),
         original.replace("- Confirm the checkpoint resumes.", ""),
         original.replace(
-            "- [Project introduction](README.md).",
+            "- [Project introduction](#summary).",
             "- Unlinked project introduction.",
         ),
         original.replace(
@@ -268,7 +268,7 @@ fn role_tables_require_nonempty_headers_and_verification_columns() {
     let root = tempfile::tempdir().unwrap();
     let project = project(root.path(), "");
     let path = "src/features/run/docs/verification/checkpoint_verification.md";
-    let original = document("verification", "historical/missing.gd");
+    let original = document("verification", "project.godot");
     write(
         root.path(),
         path,
@@ -613,7 +613,7 @@ fn text_newlines_bom_and_related_markdown_review_metadata_do_not_cause_churn() {
     write(
         root.path(),
         DECISION,
-        &document("decision", "historical/missing.gd"),
+        &document("decision", "project.godot"),
     );
     write(root.path(), GUIDE, &document("guide", DECISION));
     review(root.path(), &[GUIDE]);
@@ -647,7 +647,7 @@ fn wildcard_markdown_dependencies_omit_self_without_hash_cycles() {
     write(
         root.path(),
         DECISION,
-        &document("decision", "historical/missing.gd"),
+        &document("decision", "project.godot"),
     );
     write(
         root.path(),
@@ -729,7 +729,7 @@ fn removed_last_glob_source_is_reported_from_existing_parent_target() {
 fn historical_snapshots_preserve_original_evidence_and_do_not_track_current_sources() {
     let root = tempfile::tempdir().unwrap();
     let project = project(root.path(), "");
-    let snapshot = document("decision", "historical/missing.gd").replace(
+    let snapshot = document("decision", "historical/checkpoint.txt").replace(
         "reviewed = \"2026-01-01\"",
         &format!(
             "reviewed = \"2026-01-01\"\nsources_hash = \"sha256:{}\"",
@@ -737,13 +737,18 @@ fn historical_snapshots_preserve_original_evidence_and_do_not_track_current_sour
         ),
     );
     write(root.path(), DECISION, &snapshot);
+    write(
+        root.path(),
+        "historical/checkpoint.txt",
+        "Recorded implementation",
+    );
     assert_clean(&project);
     write(
         root.path(),
-        "historical/missing.gd",
+        "historical/checkpoint.txt",
         "# Historical file, recreated elsewhere.\n",
     );
-    fs::remove_file(root.path().join("historical/missing.gd")).unwrap();
+    fs::remove_file(root.path().join("historical/checkpoint.txt")).unwrap();
     let output = command(
         root.path(),
         &["docs", "review", DECISION, "--reviewed", "2026-01-02"],
@@ -763,13 +768,15 @@ fn historical_snapshots_preserve_original_evidence_and_do_not_track_current_sour
     assert!(reviewed.contains(&format!("sources_hash = \"sha256:{}\"", "a".repeat(64))));
     assert_eq!(body(&reviewed), body(&snapshot));
     assert!(reviewed.contains("2026-01-01: preserve checkpoints."));
-    assert_clean(&project);
+    let findings = report(&project).diagnostics;
+    assert_eq!(findings.len(), 1);
+    assert_eq!(findings[0].rule, "architecture/document-reference");
 }
 
 #[test]
 fn line_budget_counts_title_blank_lines_tables_and_code_but_not_frontmatter() {
     let root = tempfile::tempdir().unwrap();
-    let original = document("decision", "historical/missing.gd");
+    let original = document("decision", "project.godot");
     let lines = body(&original).lines().count();
     let config = format!(
         "[rules.'architecture/document-size']\noptions={{max_lines={lines},max_words=1000}}\n"
@@ -796,7 +803,7 @@ fn word_budget_cannot_be_bypassed_with_a_single_dense_line() {
         root.path(),
         "[rules.'architecture/document-size']\noptions={max_lines=1000,max_words=100}\n",
     );
-    let original = document("decision", "historical/missing.gd");
+    let original = document("decision", "project.godot");
     write(root.path(), DECISION, &original);
     assert_clean(&project);
     write(
@@ -819,7 +826,7 @@ fn exact_word_budget_accepts_the_boundary_and_rejects_one_extra_word() {
         root.path(),
         "[rules.'architecture/document-size']\noptions={max_lines=1000,max_words=37}\n",
     );
-    let original = document("decision", "historical/missing.gd");
+    let original = document("decision", "project.godot");
     write(root.path(), DECISION, &original);
     assert_clean(&project);
     write(
@@ -846,7 +853,7 @@ fn exact_word_budget_accepts_the_boundary_and_rejects_one_extra_word() {
 #[test]
 fn content_rule_levels_path_overrides_and_exact_exceptions_remain_supported() {
     let root = tempfile::tempdir().unwrap();
-    let original = document("decision", "historical/missing.gd");
+    let original = document("decision", "project.godot");
     let invalid = original.replace("## Rationale", "## Explanation");
     let global = "[rules]\n'architecture/document-blueprint'='off'\n";
     let settings = project(root.path(), global);
@@ -906,7 +913,7 @@ fn review_validates_all_requested_documents_before_any_metadata_writes() {
     let root = tempfile::tempdir().unwrap();
     project(root.path(), "");
     let valid = document("guide", "project.godot");
-    let invalid = document("decision", "historical/missing.gd").replace("## Rationale", "## Wrong");
+    let invalid = document("decision", "project.godot").replace("## Rationale", "## Wrong");
     write(root.path(), GUIDE, &valid);
     write(root.path(), DECISION, &invalid);
     let output = command(
@@ -978,8 +985,7 @@ fn review_rejects_bad_dates_unknown_metadata_unsafe_sources_and_nonexplicit_targ
 fn architecture_json_reports_document_locations_deterministically_without_writes() {
     let root = tempfile::tempdir().unwrap();
     project(root.path(), "");
-    let original =
-        document("decision", "historical/missing.gd").replace("## Rationale", "## Wrong");
+    let original = document("decision", "project.godot").replace("## Rationale", "## Wrong");
     write(root.path(), DECISION, &original);
     let first = command(root.path(), &["architecture", DECISION, "--json"]);
     let second = command(root.path(), &["architecture", DECISION, "--json"]);

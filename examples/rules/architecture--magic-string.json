@@ -1,0 +1,26 @@
+{
+  "rule": "architecture/magic-string",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n",
+      "src/features/combat/constants/boss_move_constants.gd": "class_name BossMoveConstants\nextends RefCounted\n\nconst BEAM: StringName = &\"beam\"\nconst SUPERNOVA: StringName = &\"supernova\"\nconst SPEED_SCALED: Array[StringName] = [BEAM, SUPERNOVA]\n",
+      "src/features/combat/models/boss_move_model.gd": "class_name BossMoveModel\nextends RefCounted\n\nvar kind: StringName = BossMoveConstants.BEAM\n\nfunc scales_with_speed() -> bool:\n\treturn kind in BossMoveConstants.SPEED_SCALED\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n",
+      "src/features/combat/models/boss_move_model.gd": "class_name BossMoveModel\nextends RefCounted\n\nvar kind: String = \"\"\n\nfunc scales_with_speed() -> bool:\n\treturn kind in [\"beam\", \"supernova\"]\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/combat/models/boss_move_model.gd",
+    "line": 7
+  }
+}

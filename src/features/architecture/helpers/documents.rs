@@ -5,7 +5,7 @@ use crate::{
         rules::matches,
     },
     shared::{
-        helpers::{issue, snake_case},
+        helpers::{has_role_suffix, issue, snake_case},
         models::{Corpus, Diagnostic, Outcome, Source},
     },
 };
@@ -33,6 +33,11 @@ pub fn validity(exclusions: &[DocumentationExclusion]) -> Outcome<()> {
 pub fn exempt(project: &Project, path: &str) -> bool {
     let filename = path.rsplit('/').next().unwrap_or(path);
     path == "README.md"
+        || project
+            .settings
+            .tooling_roots
+            .iter()
+            .any(|root| path == format!("{root}/README.md"))
         || ["AGENTS.md", "LICENSE.md", "COPYING.md", "NOTICE.md"].contains(&filename)
         || project
             .settings
@@ -43,7 +48,7 @@ pub fn exempt(project: &Project, path: &str) -> bool {
 
 pub fn check(corpus: &Corpus, diagnostics: &mut Vec<Diagnostic>) -> Outcome<()> {
     let roles: Vec<_> = catalog()?
-        .into_iter()
+        .iter()
         .filter(|role| role.extensions.iter().any(|ext| ext == "md"))
         .collect();
     let mut destinations: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -73,7 +78,7 @@ pub fn check(corpus: &Corpus, diagnostics: &mut Vec<Diagnostic>) -> Outcome<()> 
 
 fn check_document(
     source: &Source,
-    roles: &[FileRole],
+    roles: &[&FileRole],
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<String> {
     let registered = source.layer != "unregistered";
@@ -108,10 +113,12 @@ fn check_document(
     let stem = filename.rsplit_once('.').map_or(filename, |(stem, _)| stem);
     let selected = roles
         .iter()
+        .copied()
         .find(|role| stem.ends_with(&format!("_{}", role.role)))
         .or_else(|| {
             roles
                 .iter()
+                .copied()
                 .find(|role| crate::features::configuration::helpers::inside(local, &role.folder))
         });
     let Some(role) = selected else {
@@ -142,12 +149,7 @@ fn check_document(
             expected,
         ));
     }
-    let valid = stem
-        .strip_suffix(&format!("_{}", role.role))
-        .is_some_and(|subject| {
-            snake_case(subject) && subject.chars().any(|ch| ch.is_ascii_lowercase())
-        })
-        && filename.ends_with(".md");
+    let valid = has_role_suffix(stem, &role.role) && filename.ends_with(".md");
     if !valid {
         diagnostics.push(document_issue(
             &source.path,
@@ -166,7 +168,7 @@ fn destination(
     local: &str,
     stem: &str,
     role: &FileRole,
-    roles: &[FileRole],
+    roles: &[&FileRole],
 ) -> String {
     let subject = normalize(
         stem.strip_suffix(&format!("_{}", role.role))

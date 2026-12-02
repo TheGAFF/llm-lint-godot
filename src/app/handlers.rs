@@ -4,7 +4,7 @@ use super::timings::Timings;
 use crate::{
     features::{
         architecture::helpers::{
-            analyze_parsed_corpus, corpus, document_content::GitBaseline, parsed_corpus,
+            analyze_parsed_corpus, corpus, document_content::GitBaseline, parsed_corpus_for,
         },
         configuration::{
             commands::sync_project,
@@ -225,7 +225,7 @@ fn analysis_command(command: &str, mut args: Vec<String>) -> Outcome<i32> {
         print_duplicates(&report, json, output.duplicate_warnings)?;
         return Ok(i32::from(report.summary.errors > 0));
     }
-    let (corpus, trees) = timings.measure("corpus", || parsed_corpus(&project))?;
+    let (corpus, trees) = timings.measure("corpus", || parsed_corpus_for(&project, false))?;
     let report = timings.measure("architecture", || {
         analyze_parsed_corpus(&project, &corpus, &trees, &args, doc_baseline.as_mut())
     })?;
@@ -326,7 +326,9 @@ fn check_project(
     if let Some(capture) = history.as_deref_mut() {
         capture.stage = Stage::Architecture;
     }
-    let (corpus, trees) = timings.measure("corpus", || parsed_corpus(project))?;
+    let (corpus, trees) = timings.measure("corpus", || {
+        parsed_corpus_for(project, project.settings.duplicates.enabled)
+    })?;
     let report = timings.measure("architecture", || {
         analyze_parsed_corpus(project, &corpus, &trees, targets, doc_baseline)
     })?;

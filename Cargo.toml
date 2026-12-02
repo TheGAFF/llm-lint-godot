@@ -1,6 +1,6 @@
 [package]
 name = "godot-llm-lint"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Godot-native role, feature, reference and duplicate enforcement"
@@ -24,6 +24,7 @@ sha2 = "0.10"
 pulldown-cmark = "=0.13.6"
 rusqlite = { version = "0.43", features = ["bundled"] }
 tempfile = "3"
+rayon = "1"
 
 [package.metadata.llm-lint]
 version = 1
