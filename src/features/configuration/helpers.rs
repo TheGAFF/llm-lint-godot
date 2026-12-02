@@ -8,3 +8,4 @@ pub use project::{discover_project, inside, safe_path, target_paths};
 pub(crate) use project::{discover_settings, project_config};
 
 pub mod contracts;
+pub mod magic_literals;

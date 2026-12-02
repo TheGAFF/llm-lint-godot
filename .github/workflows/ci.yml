@@ -69,7 +69,7 @@ jobs:
       - name: Install Rust
         run: rustup toolchain install 1.99.0 --profile minimal
       - name: Verify release tag
-        if: github.ref_type == 'tag'
+        if: github.repository == 'TheGAFF/llm-lint-godot' && github.ref_type == 'tag'
         env:
           REF_PROTECTED: ${{ github.ref_protected }}
         run: |
@@ -80,8 +80,10 @@ jobs:
           test "$GITHUB_REF_NAME" = "v$version"
           test -f "docs/releases/$GITHUB_REF_NAME.md"
       - name: Verify public source and Cargo inventory
+        if: github.repository == 'TheGAFF/llm-lint-godot'
         run: python3 tools/verify-public-release.py --history
       - name: Scan public history for credentials
+        if: github.repository == 'TheGAFF/llm-lint-godot'
         env:
           GOBIN: ${{ runner.temp }}/release-bin
         run: |
@@ -90,16 +92,10 @@ jobs:
       - name: Audit project and pinned gdstyle dependencies
         run: |
           cargo install --locked --version 0.22.2 --root "$RUNNER_TEMP/rustsec" cargo-audit
-          curl -q --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
-            'https://raw.githubusercontent.com/atelico/gdstyle/e4cd50636ef59eb4a1053ef14cb23e94c1ad6880/Cargo.lock' \
-            --output "$RUNNER_TEMP/gdstyle-Cargo.lock"
-          echo "1c0a59097f58fd54f7011575818256549a7bdb7fc35494adb4882e10a68f842c  $RUNNER_TEMP/gdstyle-Cargo.lock" | sha256sum --check
-          "$RUNNER_TEMP/rustsec/bin/cargo-audit" audit --file Cargo.lock
-          # Only this upstream lockfile gets the reviewed formatting-only exception.
-          "$RUNNER_TEMP/rustsec/bin/cargo-audit" audit --file "$RUNNER_TEMP/gdstyle-Cargo.lock" --ignore RUSTSEC-2026-0204
+          PATH="$RUNNER_TEMP/rustsec/bin:$PATH" python3 tools/audit-release-dependencies.py
 
   draft-release:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.repository == 'TheGAFF/llm-lint-godot' && github.event_name == 'push' && github.ref_type == 'tag'
     needs: [check-and-build, release-security]
     runs-on: ubuntu-24.04
     timeout-minutes: 10

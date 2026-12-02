@@ -63,8 +63,8 @@ pub fn check(project: &Project, corpus: &Corpus, diagnostics: &mut Vec<Diagnosti
         .filter_map(|source| Some((source.class_name.as_deref()?, source.path.as_str())))
         .collect();
     let mut functional = registry()?
-        .into_iter()
-        .flat_map(|role| [role.0, role.1])
+        .iter()
+        .flat_map(|role| [role.0.as_str(), role.1.as_str()])
         .map(|role| format!("_{role}"))
         .collect::<Vec<_>>();
     functional.push("_helpers".into());

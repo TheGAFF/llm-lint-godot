@@ -1,6 +1,13 @@
-use super::{children, quoted, text, variable};
+use super::{
+    children,
+    dictionary_contract::{Origin, Shape, annotation, initializer},
+    quoted, text, variable,
+};
 use crate::shared::models::{Corpus, Outcome, Source};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::OnceLock,
+};
 use tree_sitter::Node;
 
 pub(super) type ClassId = usize;
@@ -10,6 +17,7 @@ pub(super) type MemberId<'a> = (ClassId, &'a str);
 pub(super) enum Value {
     Unknown,
     Other,
+    Dictionary(Shape, Option<Origin>),
     Instance(ClassId),
     Script(ClassId),
     Super(ClassId),
@@ -63,11 +71,25 @@ struct Engine {
 
 pub(super) struct Index<'a> {
     pub classes: Vec<Class<'a>>,
+    pub dictionary_contract: bool,
     files: BTreeMap<&'a str, ClassId>,
     globals: BTreeMap<&'a str, Option<Value>>,
     bases: Vec<Base<'a>>,
     uids: &'a BTreeMap<String, String>,
-    engine: Engine,
+    engine: &'static Engine,
+}
+
+fn engine_virtuals() -> Outcome<&'static Engine> {
+    static ENGINE: OnceLock<Result<Engine, String>> = OnceLock::new();
+    ENGINE
+        .get_or_init(|| {
+            serde_json::from_str::<Engine>(include_str!(
+                "../../../../../../policy/engine-virtuals.json"
+            ))
+            .map_err(|error| format!("Invalid engine virtuals catalog: {error}"))
+        })
+        .as_ref()
+        .map_err(|error| error.clone().into())
 }
 
 impl<'a> Index<'a> {
@@ -78,13 +100,12 @@ impl<'a> Index<'a> {
     ) -> Outcome<Self> {
         let mut index = Self {
             classes: Vec::new(),
+            dictionary_contract: false,
             files: BTreeMap::new(),
             globals: BTreeMap::new(),
             bases: Vec::new(),
             uids: &corpus.uids,
-            engine: serde_json::from_str(include_str!(
-                "../../../../../../policy/engine-virtuals.json"
-            ))?,
+            engine: engine_virtuals()?,
         };
         let sources = corpus
             .sources
@@ -254,7 +275,10 @@ impl<'a> Index<'a> {
     pub(super) fn expose_overrides(&self, id: ClassId, exposed: &mut BTreeSet<MemberId<'a>>) {
         let class = &self.classes[id];
         for (name, member) in &class.members {
-            if member.kind != Kind::Method || member.static_member || name.starts_with('_') {
+            if member.kind != Kind::Method
+                || member.static_member
+                || (!self.dictionary_contract && name.starts_with('_'))
+            {
                 continue;
             }
             let parents = self.ancestors(id).skip(1).filter(|base| {
@@ -397,6 +421,17 @@ impl<'a> Index<'a> {
         self.engine.builtins.contains(name) || self.engine.classes.contains_key(name)
     }
 
+    pub(super) fn annotated(
+        &self,
+        id: ClassId,
+        ty: Node<'a>,
+        origin: Option<Origin>,
+    ) -> Option<Value> {
+        self.dictionary_contract
+            .then(|| annotation(ty, &self.classes[id].source.text))
+            .and_then(|shape| Value::dictionary(shape, origin))
+    }
+
     pub(super) fn member_value(
         &self,
         id: ClassId,
@@ -419,13 +454,16 @@ impl<'a> Index<'a> {
                 .node
                 .child_by_field_name("return_type")
                 .map_or(Value::Unknown, |ty| {
-                    self.type_value(id, text(ty, source), depth)
+                    self.annotated(id, ty, Some(Origin(id, member.name.start_byte())))
+                        .unwrap_or_else(|| self.type_value(id, text(ty, source), depth))
                 });
         }
         if let Some(ty) = member.node.child_by_field_name("type")
             && ty.kind() != "inferred_type"
         {
-            return self.type_value(id, text(ty, source), depth);
+            return self
+                .annotated(id, ty, Some(Origin(id, member.name.start_byte())))
+                .unwrap_or_else(|| self.type_value(id, text(ty, source), depth));
         }
         if member.kind == Kind::Constant || member.node.child_by_field_name("type").is_some() {
             return member
@@ -442,6 +480,11 @@ impl<'a> Index<'a> {
         }
         let source = &self.classes[id].source;
         let raw = text(value, &source.text);
+        if self.dictionary_contract
+            && let Some(dictionary) = self.dictionary_initializer(id, value, depth)
+        {
+            return dictionary;
+        }
         match value.kind() {
             "identifier" => self.named(id, raw, depth),
             "call" => self.load_script(id, value),
@@ -463,15 +506,26 @@ impl<'a> Index<'a> {
         }
     }
 
+    fn dictionary_initializer(&self, id: ClassId, value: Node<'a>, depth: usize) -> Option<Value> {
+        let shape = initializer(value, &self.classes[id].source.text, |node| {
+            if node == value {
+                Shape::Unknown
+            } else {
+                self.initializer(id, node, depth + 1).shape()
+            }
+        });
+        Value::dictionary(shape, None)
+    }
+
     fn attribute_initializer(&self, id: ClassId, node: Node<'a>, depth: usize) -> Value {
         let source = &self.classes[id].source.text;
-        let parts = children(node);
-        let Some((first, rest)) = parts.split_first() else {
+        let mut parts = children(node);
+        let Some(first) = parts.next() else {
             return Value::Unknown;
         };
-        let initial = self.initializer(id, *first, depth + 1);
-        rest.iter().fold(initial, |receiver, part| {
-            let name = part.named_child(0).unwrap_or(*part);
+        let initial = self.initializer(id, first, depth + 1);
+        parts.fold(initial, |receiver, part| {
+            let name = part.named_child(0).unwrap_or(part);
             let name = text(name, source);
             if let Value::Script(class) = receiver
                 && part.kind() == "attribute_call"
@@ -534,15 +588,14 @@ fn member<'a>(node: Node<'a>, source: &str, pending: &[Node<'_>]) -> Option<Memb
         kind if variable(kind) => (Kind::Variable, node.child_by_field_name("name")),
         _ => return None,
     };
-    let annotations = children(node)
-        .into_iter()
+    let mut annotations = children(node)
         .filter(|child| child.kind() == "annotations")
         .flat_map(children)
         .chain(pending.iter().copied())
         .filter_map(|annotation| annotation.named_child(0))
         .map(|name| text(name, source));
     let exposed = node.kind() == "export_variable_statement"
-        || annotations.into_iter().any(|name| {
+        || annotations.any(|name| {
             (kind == Kind::Variable
                 && (name == "export" || name.starts_with("export_"))
                 && !matches!(name, "export_group" | "export_subgroup" | "export_category"))
@@ -554,8 +607,6 @@ fn member<'a>(node: Node<'a>, source: &str, pending: &[Node<'_>]) -> Option<Memb
         name: name.filter(|name| !name.is_missing())?,
         exposed: exposed || (kind == Kind::Method && node.child_by_field_name("body").is_none()),
         static_member: kind == Kind::Constant
-            || children(node)
-                .iter()
-                .any(|child| child.kind() == "static_keyword"),
+            || children(node).any(|child| child.kind() == "static_keyword"),
     })
 }

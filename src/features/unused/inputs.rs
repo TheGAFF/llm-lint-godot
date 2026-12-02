@@ -18,10 +18,7 @@ pub(super) fn ancillary(path: &str) -> bool {
 }
 
 pub(super) fn tool_source(path: &str) -> bool {
-    matches!(
-        extension(path),
-        "py" | "ps1" | "sh" | "bash" | "cmd" | "bat" | "js" | "mjs" | "ts"
-    )
+    crate::features::architecture::helpers::script_roles::is_script(path)
 }
 
 pub(super) fn settings(text: &str) -> impl Iterator<Item = (usize, &str, &str, &str)> {
@@ -230,7 +227,10 @@ pub(super) fn file_gap(path: &str, line: usize, message: String) -> Gap {
     }
 }
 
-pub(super) fn script_io(text: &str) -> Outcome<Vec<(usize, String)>> {
+pub(super) fn script_io(
+    text: &str,
+    existing: Option<&tree_sitter::Tree>,
+) -> Outcome<Vec<(usize, String)>> {
     if ![
         "FileAccess.",
         "Image.load_from_file",
@@ -243,7 +243,14 @@ pub(super) fn script_io(text: &str) -> Outcome<Vec<(usize, String)>> {
     {
         return Ok(Vec::new());
     }
-    let tree = crate::features::architecture::helpers::script_tree(text)?;
+    let owned;
+    let tree = match existing {
+        Some(tree) => tree,
+        None => {
+            owned = crate::features::architecture::helpers::script_tree(text)?;
+            &owned
+        }
+    };
     let mut stack = vec![tree.root_node()];
     let mut accesses = Vec::new();
     while let Some(node) = stack.pop() {

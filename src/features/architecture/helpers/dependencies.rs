@@ -140,7 +140,11 @@ fn check_dynamic(
         let Some(root) = root.strip_prefix("res://") else {
             continue;
         };
-        for path in &corpus.paths {
+        for path in corpus
+            .paths
+            .range(root.to_owned()..)
+            .take_while(|path| path.starts_with(root))
+        {
             if inside(path, root)
                 && declaration.matches_extension(path)
                 && let Some(target) = sources.get(path.as_str())
@@ -200,7 +204,10 @@ fn check_reference(
         return;
     }
     if reference.directory {
-        for (path, target_source) in sources.range(target.as_str()..) {
+        for (path, target_source) in sources
+            .range(target.as_str()..)
+            .take_while(|(path, _)| path.starts_with(target.as_str()))
+        {
             if inside(path, &target) {
                 check_direction(
                     source,

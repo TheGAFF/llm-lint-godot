@@ -1,0 +1,26 @@
+{
+  "rule": "architecture/dictionary-contract",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n[rules]\n'architecture/dictionary-contract'='error'\n",
+      "src/features/run/models/run_model.gd": "class_name RunModel\nextends RefCounted\n\nsignal changed(snapshot: RunSnapshotModel)\n\nvar scores_by_player: Dictionary[StringName, int] = {}\n\nfunc score(player_id: StringName) -> int:\n\tvar defaults: Dictionary = {\"score\": 0}\n\treturn int(scores_by_player.get(player_id, defaults[\"score\"]))\n",
+      "src/features/run/models/run_snapshot_model.gd": "class_name RunSnapshotModel\nextends RefCounted\n\nvar hp: int = 0\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n[rules]\n'architecture/dictionary-contract'='error'\n",
+      "src/features/run/models/run_model.gd": "class_name RunModel\nextends RefCounted\n\nsignal changed(snapshot: Dictionary)\n\nvar snapshots: Array[Dictionary] = []\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/run/models/run_model.gd",
+    "line": 4
+  }
+}

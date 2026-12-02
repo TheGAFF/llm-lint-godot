@@ -130,11 +130,11 @@ pub fn check(project: &Project, corpus: &Corpus, diagnostics: &mut Vec<Diagnosti
         return Ok(());
     }
     let mut reserved: BTreeSet<_> = file_roles::catalog()?
-        .into_iter()
+        .iter()
         .map(|role| role.folder.split('/').next().unwrap_or("").to_owned())
         .collect();
     reserved.extend(roles::STRUCTURAL.iter().map(|(role, _)| (*role).to_owned()));
-    reserved.extend(registry()?.into_iter().map(|role| role.1));
+    reserved.extend(registry()?.iter().map(|role| role.1.clone()));
     reserved.insert("helpers".into());
     let mut counts = BTreeMap::<&str, usize>::new();
     for source in corpus
@@ -173,11 +173,12 @@ fn count_and_check<'a>(
         .unwrap_or(&source.path);
     let local = local.trim_start_matches('/');
     if (local == "plugin.cfg" && project.settings.plugin_roots.contains(&source.owner))
-        || project
-            .settings
-            .entrypoints
-            .iter()
-            .any(|entry| entry.path == source.path)
+        || (!super::script_roles::is_script(&source.path)
+            && project
+                .settings
+                .entrypoints
+                .iter()
+                .any(|entry| entry.path == source.path))
     {
         return;
     }

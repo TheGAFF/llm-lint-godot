@@ -43,6 +43,29 @@ includes = ["src/features/ui/legacy/**"]
 2. Run `godot-llm-lint check --json` to identify existing findings. Use scoped overrides for areas you are migrating and the documented exclusions for vendored tooling and scratch.
 3. Run `godot-llm-lint sync`, commit both configuration files, and run `godot-llm-lint check` again.
 
+### Scoped checks and batching
+
+Pass all paths for one logical change together, rather than invoking the linter
+once per file. This shares project discovery and native process startup. The
+same syntax works in PowerShell and POSIX shells; quote paths containing spaces.
+
+```sh
+godot-llm-lint check src/features/combat src/shared/models/player_model.gd --timings
+godot-llm-lint check "src/features/combat/testing" "src/shared/models" --json --timings
+```
+
+Native style and formatter checks automatically split the selected files into
+Windows-safe argument batches. Each ordinary batch needs one style process and
+one formatter process. Files whose effective `formatting/check` level is `off`
+skip formatting. Findings retain each file's path and effective severity, with
+null line and column; warning-only formatting findings succeed. Ambiguous
+formatter output triggers smaller probes to identify affected files without
+repeating probe output. All checks remain read-only; `lint` omits formatting.
+
+Use `--timings` to compare the discovery, architecture, native and duplicate
+phases on the same target set. The native phase includes formatter time during
+`check`. Run a full `godot-llm-lint check` after a stable wave of scoped edits.
+
 ### Native tool setup and trust
 
 To upgrade a project from gdstyle 0.3.1, run the upgraded linter's
@@ -185,6 +208,21 @@ one-based lines and columns where available. Terminal output summarizes each
 outgoing Key Files glob by pattern and match count. JSON contains the individual
 matched files.
 
+## Asset and Markdown errors in normal checks
+
+Both `check` and `architecture` enforce `architecture/unused-asset` in source and
+first-party plugin roots. The graph starts from engine settings, enabled editor plugins,
+declared Godot commands, and test entry points. It follows scripts, scenes and resources,
+including UIDs and bounded loaders. Explicit platform icons count. Export filters,
+authoring manifests, import sidecars and Markdown cannot establish a Godot consumer.
+Review caller locations in `asset_coverage_gaps` when retiring an asset that might be loaded dynamically.
+
+`architecture/document-reference` checks local links, images, reference definitions,
+project paths, resource paths and heading fragments, including the root README and AGENTS.
+Targets must use exact casing. In Git projects, add new targets to the index so a clean checkout can resolve them. Documents referencing
+an unused asset receive a finding at the reference. Fenced examples can show obsolete paths.
+Check a deleted file's parent to include referring documents across feature boundaries.
+
 ## Find unused content
 
 ```sh
@@ -289,12 +327,21 @@ from the selected baseline. The `--since` date starts at midnight UTC.
 
 Keep scripts, resources, scenes, assets, tests, and project documentation with
 their feature, app, shared, or registered plugin or tool owner. Use the
-[file-role catalog](../policy/file-roles.json) for folders and suffixes, and the
-[functional-role catalog](../policy/functional-roles.json) for public static
-GDScript functions. Example paths relative to an owner include
+[file-role catalog](../policy/file-roles.json) for asset and document folders
+and suffixes, the [script-role catalog](../policy/script-roles.json) for tooling
+script suffixes, and the [functional-role catalog](../policy/functional-roles.json)
+for public static GDScript functions. Example paths relative to an owner include
 `resources/levels/first_level_resource.tres`, `scenes/actors/player_scene.tscn`,
 `assets/icons/player_icon.svg`, and `testing/fixtures/saves_fixture.json`.
 Use lowercase snake_case and include a letter in the filename's subject.
+
+Scripts inside `tooling_roots` (such as `.py`, `.ps1`, `.sh`, `.mjs`, `.js`,
+and `.ts`) must live inside a subfolder (`tools/<subject>/<name>_<role>.<ext>`),
+never at the tooling root itself, and must end with one of the approved script
+type suffixes (`_verifier`, `_rig`, `_localization`, `_test`, `_capture`,
+`_builder`, `_motion`, `_helper`, `_checker`, `_geometry`, or `_runner`).
+A `README.md` at the root of a registered tooling root keeps its native placement
+while its Markdown links are still checked.
 
 Checks inventory unreferenced assets and use scene/resource references and
 import UIDs in the ownership graph. On a role failure, inspect `expected` for
@@ -311,6 +358,29 @@ folder and filename requirements still apply.
 includes = ["src/features/ui/assets/legacy_buttons/*.svg"]
 role = "icon"
 ```
+
+## Typed dictionary contracts
+
+Enable [architecture/dictionary-contract](rules.md#architecturedictionary-contract)
+in the project's lint configuration.
+
+```toml
+[rules]
+"architecture/dictionary-contract" = "error"
+```
+
+Use a named model for fixed fields carried by class-level state, signals,
+or methods used across scripts. The rule checks declared and directly
+inferred dictionary contracts. Annotate lookup maps with concrete key and
+value types, such as `Dictionary[StringName, int]`, and access entries through
+subscripting or dictionary methods. A temporary dictionary for a function's
+local calculations is valid.
+
+Decode external dictionary payloads into models where they enter the project,
+and encode them where they leave. If an engine API or external format still
+requires a dictionary in a checked declaration, put
+`# llm-lint-ignore architecture/dictionary-contract: <reason>`
+on the line above the finding and identify the format or API.
 
 ## Mapper and companion contracts
 

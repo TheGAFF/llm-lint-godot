@@ -1,10 +1,10 @@
-use super::{LITERAL, Method, Scripts, children, text, tree};
+use super::{LITERAL, Method, Scripts, children, text};
 use crate::shared::{
     helpers::issue,
-    models::{Diagnostic, Outcome, Source},
+    models::{Diagnostic, Source},
 };
 use std::collections::BTreeMap;
-use tree_sitter::Node;
+use tree_sitter::{Node, Tree};
 
 type Environment = BTreeMap<String, String>;
 
@@ -16,10 +16,10 @@ struct Check<'a, 'b> {
 
 pub(super) fn check<'a>(
     source: &'a Source,
+    tree: &Tree,
     scripts: &Scripts<'a>,
     diagnostics: &mut Vec<Diagnostic>,
-) -> Outcome<()> {
-    let tree = tree(&source.text)?;
+) {
     let mut environment = Environment::new();
     for path in scripts.ancestry(&source.path).iter().rev() {
         if let Some(script) = scripts.scripts.get(path) {
@@ -35,7 +35,6 @@ pub(super) fn check<'a>(
         diagnostics,
     }
     .visit(tree.root_node(), &mut environment, "");
-    Ok(())
 }
 
 impl Check<'_, '_> {
@@ -92,9 +91,8 @@ impl Check<'_, '_> {
             node.kind(),
             "parenthesized_expression" | "conditional_expression" | "pattern_list"
         ) {
-            for child in children(node)
-                .into_iter()
-                .filter(|child| node.child_by_field_name("condition") != Some(*child))
+            for child in
+                children(node).filter(|child| node.child_by_field_name("condition") != Some(*child))
             {
                 self.require(child, ty);
             }
@@ -248,10 +246,7 @@ impl Check<'_, '_> {
         };
         let ty = self.expression_type(value, environment);
         for section in children(body) {
-            for pattern in children(section)
-                .into_iter()
-                .filter(|child| child.kind() != "body")
-            {
+            for pattern in children(section).filter(|child| child.kind() != "body") {
                 self.require(pattern, &ty);
             }
         }
@@ -334,16 +329,16 @@ impl Check<'_, '_> {
     }
 
     fn attribute_type(&self, node: Node<'_>, environment: &Environment) -> String {
-        let nodes = children(node);
-        let Some(first) = nodes.first() else {
+        let mut nodes = children(node);
+        let Some(first) = nodes.next() else {
             return String::new();
         };
-        let mut ty = self.expression_type(*first, environment);
-        if ty.is_empty() && self.scripts.classes.contains_key(self.value(*first)) {
-            ty = self.value(*first).into();
+        let mut ty = self.expression_type(first, environment);
+        if ty.is_empty() && self.scripts.classes.contains_key(self.value(first)) {
+            ty = self.value(first).into();
         }
-        for child in nodes.iter().skip(1) {
-            ty = self.member_type(*child, ty);
+        for child in nodes {
+            ty = self.member_type(child, ty);
         }
         ty
     }
@@ -382,7 +377,7 @@ impl Check<'_, '_> {
                 arguments,
             ));
         }
-        let nodes = children(node);
+        let nodes: Vec<_> = children(node).collect();
         let call = *nodes.last()?;
         if call.kind() != "attribute_call" {
             return None;
@@ -439,13 +434,14 @@ pub(super) fn resource_literals(
         return Vec::new();
     }
     let prefix = format!("var value: {ty} = ");
-    let Ok(synthetic) =
-        crate::features::parsing::parsers::parse_script(&source.path, format!("{prefix}{value}\n"))
-    else {
+    let text = format!("{prefix}{value}\n");
+    let Ok(tree) = super::tree(&text) else {
         return Vec::new();
     };
+    let synthetic =
+        crate::features::parsing::parsers::source_from_tree(&source.path, text, &tree, false);
     let mut diagnostics = Vec::new();
-    let _result = check(&synthetic, scripts, &mut diagnostics);
+    check(&synthetic, &tree, scripts, &mut diagnostics);
     for diagnostic in &mut diagnostics {
         diagnostic.path = source.path.clone();
         diagnostic.line += line - 1;

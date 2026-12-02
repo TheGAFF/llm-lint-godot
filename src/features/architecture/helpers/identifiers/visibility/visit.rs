@@ -1,5 +1,6 @@
 mod expressions;
 
+use super::dictionary_contract::{Origin, Shape};
 use super::{
     ACCESS, Access, ClassId, Index, Kind, LOCAL, Usage, Value, at, children, text, variable,
 };
@@ -45,20 +46,28 @@ pub(super) fn script<'a>(
         };
         match member.kind {
             Kind::Method => visit.function(member.node, &scope, Some(name)),
-            Kind::Variable | Kind::Constant => {
-                let children = ["value", "setget"]
-                    .into_iter()
-                    .filter_map(|field| member.node.child_by_field_name(field));
-                for child in children {
-                    visit.eval(child, &mut scope);
-                }
-            }
+            Kind::Variable | Kind::Constant => visit.field(name, member.node, &mut scope),
             Kind::Other => (),
         }
     }
 }
 
 impl<'a> Visit<'a, '_> {
+    fn field(&mut self, name: &'a str, node: Node<'a>, scope: &mut Scope<'a>) {
+        if let Some(initializer) = node.child_by_field_name("value") {
+            let value = self.eval(initializer, scope);
+            if self.index.dictionary_contract && value.shape().is_violation() {
+                self.usage
+                    .dictionaries
+                    .fields
+                    .insert((self.id, name), value.shape());
+            }
+        }
+        if let Some(accessors) = node.child_by_field_name("setget") {
+            self.eval(accessors, scope);
+        }
+    }
+
     fn class(&self) -> &super::index::Class<'a> {
         &self.index.classes[self.id]
     }
@@ -178,7 +187,11 @@ impl<'a> Visit<'a, '_> {
         let ty = node
             .child_by_field_name("type")
             .filter(|ty| ty.kind() != "inferred_type")?;
-        Some(self.index.type_value(self.id, self.raw(ty), 0))
+        Some(
+            self.index
+                .annotated(self.id, ty, None)
+                .unwrap_or_else(|| self.index.type_value(self.id, self.raw(ty), 0)),
+        )
     }
 
     fn track_local(&mut self, node: Node<'a>, scope: &mut Scope<'a>) {
@@ -204,7 +217,7 @@ impl<'a> Visit<'a, '_> {
     }
 
     fn dynamic_member(&mut self, receiver: Value, node: Node<'_>, access: Access) {
-        if receiver == Value::Other {
+        if matches!(receiver, Value::Other | Value::Dictionary(..)) {
             return;
         }
         let source = self.index.classes[self.id].source;
@@ -271,10 +284,11 @@ impl<'a> Visit<'a, '_> {
             };
             if let Some(name) = name {
                 scope.local_bindings.remove(self.raw(name));
-                scope.locals.insert(
-                    self.raw(name),
-                    self.declared_type(parameter).unwrap_or(Value::Unknown),
-                );
+                let declared = self.declared_type(parameter).unwrap_or(Value::Unknown);
+                let origin = scope.method.map(|_| Origin(self.id, name.start_byte()));
+                scope
+                    .locals
+                    .insert(self.raw(name), declared.with_map_origin(origin));
             }
         }
         if let Some(body) = node.child_by_field_name("body") {
@@ -345,10 +359,23 @@ impl<'a> Visit<'a, '_> {
                     .named_child(0)
                     .map_or(Value::Unknown, |node| self.eval(node, scope));
             }
-            "array" | "dictionary" => {
+            "dictionary" => {
+                self.walk(node, scope);
+                return if self.index.dictionary_contract {
+                    Value::Dictionary(Shape::UntypedDictionary, None)
+                } else {
+                    Value::Other
+                };
+            }
+            "array" if self.index.dictionary_contract => return self.array(node, scope),
+            "array" => {
                 self.walk(node, scope);
                 return Value::Other;
             }
+            "conditional_expression" if self.index.dictionary_contract => {
+                return self.conditional(node, scope);
+            }
+            "return_statement" if self.index.dictionary_contract => self.record_return(node, scope),
             "string" | "string_name" | "integer" | "float" | "true" | "false" => {
                 return Value::Other;
             }
@@ -372,6 +399,48 @@ impl<'a> Visit<'a, '_> {
             _ => self.walk(node, scope),
         }
         Value::Unknown
+    }
+
+    fn array(&mut self, node: Node<'a>, scope: &mut Scope<'a>) -> Value {
+        let mut has_dictionary = false;
+        for child in children(node) {
+            has_dictionary |= matches!(self.eval(child, scope), Value::Dictionary(..));
+        }
+        if has_dictionary {
+            Value::Dictionary(Shape::DictionaryArray, None)
+        } else {
+            Value::Other
+        }
+    }
+
+    fn conditional(&mut self, node: Node<'a>, scope: &mut Scope<'a>) -> Value {
+        let mut result = Value::Unknown;
+        for child in children(node) {
+            let value = self.eval(child, scope);
+            let branch = ["left", "right"]
+                .into_iter()
+                .any(|field| node.child_by_field_name(field) == Some(child));
+            if branch && value.shape().is_violation() {
+                result = value;
+            }
+        }
+        result
+    }
+
+    fn record_return(&mut self, node: Node<'a>, scope: &mut Scope<'a>) {
+        let Some(expression) = node.named_child(0) else {
+            return;
+        };
+        let shape = self.eval(expression, scope).shape();
+        if shape.is_violation()
+            && let Some(name) = scope.method
+        {
+            self.usage
+                .dictionaries
+                .returns
+                .entry((self.id, name))
+                .or_insert(shape);
+        }
     }
 
     fn walk(&mut self, node: Node<'a>, scope: &mut Scope<'a>) {

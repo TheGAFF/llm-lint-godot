@@ -1,0 +1,28 @@
+{
+  "rule": "architecture/duplicate-constant",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n",
+      "src/shared/constants/boss_move_constants.gd": "class_name BossMoveConstants\nextends RefCounted\n\nconst BEAM: StringName = &\"beam\"\n",
+      "src/features/combat/models/boss_cast_model.gd": "class_name BossCastModel\nextends RefCounted\n\nfunc is_beam(kind: StringName) -> bool:\n\treturn kind == BossMoveConstants.BEAM\n",
+      "src/features/ui/nodes/boss_beam_node.gd": "class_name BossBeamNode\nextends Node\n\nfunc handles(kind: StringName) -> bool:\n\treturn kind == BossMoveConstants.BEAM\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n",
+      "src/features/combat/models/boss_cast_model.gd": "class_name BossCastModel\nextends RefCounted\n\nconst _BEAM: StringName = &\"beam\"\n\nfunc is_beam(kind: StringName) -> bool:\n\treturn kind == _BEAM\n",
+      "src/features/ui/nodes/boss_beam_node.gd": "class_name BossBeamNode\nextends Node\n\nconst _BEAM: String = \"beam\"\n\nfunc handles(kind: String) -> bool:\n\treturn kind == _BEAM\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/combat/models/boss_cast_model.gd",
+    "line": 4
+  }
+}

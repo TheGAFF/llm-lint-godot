@@ -1,0 +1,49 @@
+{
+  "extensions": ["py", "ps1", "sh", "bash", "cmd", "bat", "js", "mjs", "ts"],
+  "roles": [
+    {
+      "role": "verifier",
+      "description": "Runtime, headless Godot, device, or package verification runners."
+    },
+    {
+      "role": "rig",
+      "description": "Procedural actor, enemy, or boss rig and scene generators."
+    },
+    {
+      "role": "localization",
+      "description": "Translation extraction, drafting, review, and catalog patchers."
+    },
+    {
+      "role": "test",
+      "description": "Automated unit or integration test suites."
+    },
+    {
+      "role": "capture",
+      "description": "Screenshot, visual-review, and performance capture scripts."
+    },
+    {
+      "role": "builder",
+      "description": "Artifact, asset, catalog, and release build or export scripts."
+    },
+    {
+      "role": "motion",
+      "description": "Procedural skeletal pose and choreography definitions."
+    },
+    {
+      "role": "helper",
+      "description": "Shared import-only helper libraries, palettes, and policies."
+    },
+    {
+      "role": "checker",
+      "description": "Fast static source, art, layout, and documentation checkers."
+    },
+    {
+      "role": "geometry",
+      "description": "Authored polygon and weighted-mesh geometry modules."
+    },
+    {
+      "role": "runner",
+      "description": "Operational CLI runners, dev servers, and cleanup utilities."
+    }
+  ]
+}

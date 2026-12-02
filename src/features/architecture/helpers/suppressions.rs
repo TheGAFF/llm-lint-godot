@@ -1,3 +1,4 @@
+use super::sources::ScriptTrees;
 use crate::{
     features::configuration::{models::Project, rules},
     shared::{
@@ -6,27 +7,22 @@ use crate::{
     },
 };
 
-pub fn check(project: &Project, corpus: &Corpus, diagnostics: &mut Vec<Diagnostic>) -> Outcome<()> {
-    let catalog = rules::catalog()?;
+pub fn check(
+    project: &Project,
+    corpus: &Corpus,
+    trees: &ScriptTrees,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Outcome<()> {
     for source in &corpus.sources {
-        for (index, body) in comments(source)? {
+        if !source.text.contains("llm-lint-ignore") {
+            continue;
+        }
+        for (index, body) in comments(source, trees)? {
             let body = body.as_str();
             if !body.starts_with("llm-lint-ignore") {
                 continue;
             }
-            let directive = body
-                .strip_prefix("llm-lint-ignore ")
-                .and_then(|tail| tail.split_once(':'));
-            let valid = directive.and_then(|(rule, reason)| {
-                let definition = catalog.iter().find(|entry| entry["id"] == rule)?;
-                (!reason.trim().is_empty()
-                    && !rule.contains([' ', ',', '*'])
-                    && rule.starts_with("architecture/")
-                    && (definition["configurable"] != false
-                        || [super::bundles::PLACEMENT, super::bundles::COMPANION].contains(&rule)))
-                .then_some((rule, definition))
-            });
-            let Some((rule, definition)) = valid else {
+            let Some((rule, definition)) = parse_directive(body)? else {
                 diagnostics.push(issue(
                     &source.path,
                     index + 1,
@@ -38,13 +34,12 @@ pub fn check(project: &Project, corpus: &Corpus, diagnostics: &mut Vec<Diagnosti
                 ));
                 continue;
             };
-            let default = definition["default"].as_str().unwrap_or("error");
             let enabled = rules::level(
                 &project.settings.rules,
                 &project.settings.overrides,
                 rule,
                 &source.path,
-                default,
+                &definition.default,
             ) != "off";
             let count = diagnostics.len();
             remove(diagnostics, &source.path, rule, index + 2, enabled);
@@ -64,15 +59,39 @@ pub fn check(project: &Project, corpus: &Corpus, diagnostics: &mut Vec<Diagnosti
     Ok(())
 }
 
+fn parse_directive(body: &str) -> Outcome<Option<(&str, &'static rules::RuleMeta)>> {
+    let Some((rule, reason)) = body
+        .strip_prefix("llm-lint-ignore ")
+        .and_then(|tail| tail.split_once(':'))
+    else {
+        return Ok(None);
+    };
+    let Some(definition) = rules::lookup(rule)? else {
+        return Ok(None);
+    };
+    let valid = !reason.trim().is_empty()
+        && !rule.contains([' ', ',', '*'])
+        && rule.starts_with("architecture/")
+        && (definition.configurable
+            || [super::bundles::PLACEMENT, super::bundles::COMPANION].contains(&rule));
+    Ok(valid.then_some((rule, definition)))
+}
+
 fn remove(diagnostics: &mut Vec<Diagnostic>, path: &str, rule: &str, line: usize, enabled: bool) {
     if enabled {
         diagnostics.retain(|d| !(d.path == path && d.rule == rule && d.line == line));
     }
 }
 
-fn comments(source: &crate::shared::models::Source) -> Outcome<Vec<(usize, String)>> {
+fn comments(
+    source: &crate::shared::models::Source,
+    trees: &ScriptTrees,
+) -> Outcome<Vec<(usize, String)>> {
     if source.path.ends_with(".gd") {
-        return super::identifiers::comments(source);
+        let tree = trees
+            .get(&source.path)
+            .ok_or("Missing GDScript syntax tree")?;
+        return Ok(super::identifiers::comments(source, tree));
     }
     if !source.path.ends_with(".tres") && !source.path.ends_with(".tscn") {
         return Ok(Vec::new());

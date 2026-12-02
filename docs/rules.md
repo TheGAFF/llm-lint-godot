@@ -334,6 +334,44 @@ extends RefCounted
 const TEST = preload("res://src/features/run/testing/fixture.gd")
 ```
 
+## architecture/dictionary-contract
+
+Use named models for fixed-field dictionary contracts and concrete types for lookup maps.
+
+Default: **off**. Levels: off, warn, error.
+
+[Complete executable fixture](../examples/rules/architecture--dictionary-contract.json).
+
+### Passing
+
+`src/features/run/models/run_model.gd`
+
+```gdscript
+class_name RunModel
+extends RefCounted
+
+signal changed(snapshot: RunSnapshotModel)
+
+var scores_by_player: Dictionary[StringName, int] = {}
+
+func score(player_id: StringName) -> int:
+	var defaults: Dictionary = {"score": 0}
+	return int(scores_by_player.get(player_id, defaults["score"]))
+```
+
+### Failing
+
+`src/features/run/models/run_model.gd`
+
+```gdscript
+class_name RunModel
+extends RefCounted
+
+signal changed(snapshot: Dictionary)
+
+var snapshots: Array[Dictionary] = []
+```
+
 ## architecture/document-blueprint
 
 Each document follows its role-specific ordered heading blueprint.
@@ -566,6 +604,30 @@ Checkpoint behavior and its review evidence.
 ## Related Documents
 
 - [Project](README.md).
+```
+
+## architecture/document-reference
+
+Maintained Markdown must reference existing, exactly cased project files, headings and used assets.
+
+Default: **error**. Levels: off, warn, error.
+
+[Complete executable fixture](../examples/rules/architecture--document-reference.json).
+
+### Passing
+
+`README.md`
+
+```text
+[Source](project.godot)
+```
+
+### Failing
+
+`README.md`
+
+```text
+[Source](missing.md)
 ```
 
 ## architecture/document-role
@@ -936,6 +998,42 @@ Checkpoint behavior and its review evidence.
 - [Project](README.md).
 ```
 
+## architecture/duplicate-constant
+
+Share identical string constants and same-named numeric constants in a *_constants.gd module or enum instead of duplicating them across files.
+
+Default: **error**. Levels: off, warn, error.
+
+Options: `minFiles`, `allowedStrings`.
+
+[Complete executable fixture](../examples/rules/architecture--duplicate-constant.json).
+
+### Passing
+
+`src/features/combat/models/boss_cast_model.gd`
+
+```gdscript
+class_name BossCastModel
+extends RefCounted
+
+func is_beam(kind: StringName) -> bool:
+	return kind == BossMoveConstants.BEAM
+```
+
+### Failing
+
+`src/features/combat/models/boss_cast_model.gd`
+
+```gdscript
+class_name BossCastModel
+extends RefCounted
+
+const _BEAM: StringName = &"beam"
+
+func is_beam(kind: StringName) -> bool:
+	return kind == _BEAM
+```
+
 ## architecture/dynamic-load
 
 Literal targets or a reasoned function-to-resource-root declaration
@@ -1184,6 +1282,80 @@ extends Node
 func _ready() -> void:
 	var _spawn_cooldown: float = 2.5
 	print(_spawn_cooldown)
+```
+
+## architecture/magic-number
+
+Extract non-trivial numeric literals to a named constant, enum, or shared *_constants.gd module.
+
+Default: **error**. Levels: off, warn, error.
+
+Options: `allowedNumbers`.
+
+[Complete executable fixture](../examples/rules/architecture--magic-number.json).
+
+### Passing
+
+`src/features/combat/models/boss_move_model.gd`
+
+```gdscript
+class_name BossMoveModel
+extends RefCounted
+
+const MILLI_SCALE: float = 1000.0
+
+func to_seconds(milli: int) -> float:
+	return float(milli) / MILLI_SCALE
+```
+
+### Failing
+
+`src/features/combat/models/boss_move_model.gd`
+
+```gdscript
+class_name BossMoveModel
+extends RefCounted
+
+func to_seconds(milli: int) -> float:
+	return float(milli) / 1000.0
+```
+
+## architecture/magic-string
+
+Extract inline magic string and StringName literals to a shared enum, typed StringName constant, or class constant.
+
+Default: **error**. Levels: off, warn, error.
+
+Options: `allowedStrings`, `allowedCalls`, `checkProse`.
+
+[Complete executable fixture](../examples/rules/architecture--magic-string.json).
+
+### Passing
+
+`src/features/combat/models/boss_move_model.gd`
+
+```gdscript
+class_name BossMoveModel
+extends RefCounted
+
+var kind: StringName = BossMoveConstants.BEAM
+
+func scales_with_speed() -> bool:
+	return kind in BossMoveConstants.SPEED_SCALED
+```
+
+### Failing
+
+`src/features/combat/models/boss_move_model.gd`
+
+```gdscript
+class_name BossMoveModel
+extends RefCounted
+
+var kind: String = ""
+
+func scales_with_speed() -> bool:
+	return kind in ["beam", "supernova"]
 ```
 
 ## architecture/mapper-output-declaration
@@ -1625,6 +1797,30 @@ extends RefCounted
 
 ```gdscript
 extends Node
+```
+
+## architecture/unused-asset
+
+Remove imported assets with no reachable Godot consumer from authored roots.
+
+Default: **error**. Levels: off, warn, error.
+
+[Complete executable fixture](../examples/rules/architecture--unused-asset.json).
+
+### Passing
+
+`src/shared/portraits/leaf_icon.png`
+
+```text
+texture
+```
+
+### Failing
+
+`src/shared/portraits/leaf_icon.png`
+
+```text
+texture
 ```
 
 ## architecture/utility-state
@@ -2208,7 +2404,7 @@ Options: `max_class_variables`.
 
 ## gdstyle/quality/max-file-length
 
-Files must not exceed max length (default: 1000 lines)
+Files must not exceed max length (default: 2000 lines)
 
 Default: **error**. Levels: off, warn, error.
 
@@ -2218,7 +2414,7 @@ Options: `max_file_length`.
 
 ## gdstyle/quality/max-function-length
 
-Functions must not exceed max length (default: 50 lines)
+Functions must not exceed max length (default: 200 lines)
 
 Default: **error**. Levels: off, warn, error.
 

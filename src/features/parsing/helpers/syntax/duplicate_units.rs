@@ -1,11 +1,34 @@
 //! Semantic duplicate evidence, independent of formatting and source line numbers.
-use super::{tokens, value};
+use super::value;
 use crate::shared::models::Token;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use tree_sitter::Node;
 
 type Scope<'a> = BTreeMap<&'a str, usize>;
+
+fn hash_leaves(node: Node<'_>, text: &str, digest: &mut Sha256) {
+    if matches!(node.kind(), "comment" | "region" | "end_region")
+        || node.start_byte() == node.end_byte()
+    {
+        return;
+    }
+    if node.child_count() == 0 || node.kind() == "string" {
+        let raw = value(node, text);
+        if raw.trim().is_empty() {
+            return;
+        }
+        for component in [node.kind(), raw] {
+            digest.update((component.len() as u64).to_le_bytes());
+            digest.update(component.as_bytes());
+        }
+        return;
+    }
+    let mut cursor = node.walk();
+    for child in node.children(&mut cursor) {
+        hash_leaves(child, text, digest);
+    }
+}
 
 pub(super) fn describe(
     node: Node<'_>,
@@ -18,12 +41,7 @@ pub(super) fn describe(
         token.binding = bindings.offsets.get(&token.start).copied();
     }
     let mut digest = Sha256::new();
-    for token in tokens(node, text) {
-        for component in [&token.kind, &token.text] {
-            digest.update((component.len() as u64).to_le_bytes());
-            digest.update(component.as_bytes());
-        }
-    }
+    hash_leaves(node, text, &mut digest);
     let mut local_ids = BTreeMap::new();
     let semantic = body
         .iter()
@@ -43,7 +61,7 @@ pub(super) fn describe(
         .collect();
     let data_only = body.first().is_some_and(|t| t.text == "return")
         && body.iter().all(|t| {
-            ["integer", "float", "string"].contains(&t.kind.as_str())
+            ["integer", "float", "string"].contains(&t.kind)
                 || [
                     "return", "true", "false", "null", "[", "]", "{", "}", ",", ":", "-", "+", "&",
                 ]

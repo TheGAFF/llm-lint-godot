@@ -33,6 +33,9 @@ pub(super) fn print_architecture(report: &ArchitectureReport, json: bool) -> Out
     if json {
         println!("{}", serde_json::to_string_pretty(&report)?);
     } else {
+        for gap in &report.asset_coverage_gaps {
+            eprintln!("{}:{} asset coverage: {}", gap.path, gap.line, gap.message);
+        }
         for diagnostic in &report.diagnostics {
             eprintln!(
                 "{}:{}:{} {} [{}]: {} -> {}",

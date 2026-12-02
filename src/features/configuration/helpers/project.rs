@@ -312,6 +312,9 @@ pub fn target_paths(project: &Project, targets: &[String]) -> Outcome<Vec<String
         .collect()
 }
 
+const DEFAULT_NATIVE_STYLE: [(&str, usize); 2] =
+    [("max_file_length", 2000), ("max_function_length", 200)];
+
 fn native_options(settings: &mut Settings) -> Outcome<()> {
     for (id, setting) in &settings.rules {
         if !id.starts_with("gdstyle/") {
@@ -326,6 +329,9 @@ fn native_options(settings: &mut Settings) -> Outcome<()> {
                 usize::try_from(number.as_u64().ok_or("Invalid native threshold")?)?,
             );
         }
+    }
+    for (key, default) in DEFAULT_NATIVE_STYLE {
+        settings.style.entry(key.into()).or_insert(default);
     }
     Ok(())
 }

@@ -169,7 +169,7 @@ fn signature(tokens: &[Token], renamed: bool) -> Vec<String> {
     tokens
         .iter()
         .map(|token| {
-            if renamed && ["identifier", "name"].contains(&token.kind.as_str()) {
+            if renamed && ["identifier", "name"].contains(&token.kind) {
                 let next = names.len();
                 format!(
                     "{}#{}",
@@ -214,13 +214,11 @@ fn overlapping(left: (&Source, &Function), right: (&Source, &Function)) -> bool 
     }
 }
 
-fn similarity(left: &[String], right: &[String]) -> f64 {
-    let counts = |shape: &[String]| {
+fn similarity(left: &[&'static str], right: &[&'static str]) -> f64 {
+    let counts = |shape: &[&'static str]| {
         let mut counts = BTreeMap::new();
         for pair in shape.windows(2) {
-            *counts
-                .entry((pair[0].clone(), pair[1].clone()))
-                .or_insert(0usize) += 1;
+            *counts.entry((pair[0], pair[1])).or_insert(0usize) += 1;
         }
         counts
     };

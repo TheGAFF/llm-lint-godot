@@ -1,4 +1,5 @@
 mod audit;
+mod dictionary_contract;
 mod index;
 mod scenes;
 mod symbols;
@@ -23,18 +24,31 @@ const ACCESS: &str = "architecture/private-member-access";
 const LOCAL: &str = "architecture/local-variable-snake-case";
 
 pub(super) fn check(
+    project: &crate::features::configuration::models::Project,
     corpus: &Corpus,
     trees: &crate::features::architecture::helpers::sources::ScriptTrees,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Outcome<()> {
     let scenes = scenes::Scenes::new(corpus);
-    let index = Index::build(corpus, trees, &scenes)?;
+    let mut index = Index::build(corpus, trees, &scenes)?;
+    index.dictionary_contract = corpus.sources.iter().any(|source| {
+        crate::features::configuration::rules::level(
+            &project.settings.rules,
+            &project.settings.overrides,
+            dictionary_contract::RULE,
+            &source.path,
+            "off",
+        ) != "off"
+    });
     let mut usage = Usage::default();
     for (id, class) in index.classes.iter().enumerate() {
         visit::script(&index, &mut usage, diagnostics, id, class);
         index.expose_overrides(id, &mut usage.external);
     }
     scenes.expose(&index, &mut usage);
+    if index.dictionary_contract {
+        dictionary_contract::check(&index, &usage.external, &usage.dictionaries, diagnostics);
+    }
     for id in usage.internal.difference(&usage.external) {
         let class = &index.classes[id.0];
         let member = &class.members[id.1];
@@ -85,6 +99,7 @@ struct Usage<'a> {
     internal: BTreeSet<MemberId<'a>>,
     external: BTreeSet<MemberId<'a>>,
     uncertain: BTreeMap<&'a str, BTreeSet<(&'a str, Access)>>,
+    dictionaries: dictionary_contract::Evidence<'a>,
     symbols: Option<symbols::Symbols<'a>>,
     audit: Option<audit::Audit<'a>>,
 }

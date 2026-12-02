@@ -1,6 +1,9 @@
 use super::{Context, Document, markdown::Declaration, metadata};
 use crate::{
-    features::configuration::{helpers::inside, rules::matches},
+    features::configuration::{
+        helpers::inside,
+        rules::{glob_prefix, matches},
+    },
     shared::models::{Diagnostic, Outcome, SourceChanges},
 };
 use serde::{Deserialize, Serialize};
@@ -24,6 +27,10 @@ pub(super) struct SourceScope {
 }
 
 impl SourceScope {
+    pub(super) fn paths(&self) -> &BTreeSet<String> {
+        &self.paths
+    }
+
     pub(super) fn snapshot(
         self,
         mut hash: impl FnMut(&str) -> Outcome<String>,
@@ -120,8 +127,7 @@ pub(super) fn glob(pattern: &str) -> bool {
 pub(super) fn scope(
     document: &Document<'_>,
     declarations: &[Declaration],
-    paths: &BTreeSet<String>,
-    is_file: impl Fn(&str) -> bool,
+    files: &BTreeSet<String>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<SourceScope> {
     let mut valid = !declarations.is_empty();
@@ -163,14 +169,7 @@ pub(super) fn scope(
         }
         if document.living() {
             let before = diagnostics.len();
-            resolve(
-                paths,
-                &is_file,
-                document,
-                entry,
-                &mut scope.paths,
-                diagnostics,
-            );
+            resolve(files, document, entry, &mut scope.paths, diagnostics);
             if diagnostics.len() != before {
                 scope.missing_lines.push(entry.line);
             }
@@ -180,15 +179,14 @@ pub(super) fn scope(
 }
 
 fn resolve(
-    paths: &BTreeSet<String>,
-    is_file: impl Fn(&str) -> bool,
+    files: &BTreeSet<String>,
     document: &Document<'_>,
     entry: &Declaration,
     result: &mut BTreeSet<String>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     if !glob(&entry.path) {
-        if paths.contains(&entry.path) && is_file(&entry.path) {
+        if files.contains(&entry.path) {
             result.insert(entry.path.clone());
         } else {
             diagnostics.push(document.diagnostic(
@@ -200,11 +198,11 @@ fn resolve(
         }
         return;
     }
-    let matched: Vec<_> = paths
-        .iter()
-        .filter(|path| {
-            *path != &document.source.path && matches(&entry.path, path) && is_file(path)
-        })
+    let prefix = glob_prefix(&entry.path);
+    let matched: Vec<_> = files
+        .range(prefix.to_owned()..)
+        .take_while(|path| path.starts_with(prefix))
+        .filter(|path| *path != &document.source.path && matches(&entry.path, path))
         .collect();
     if matched.is_empty() {
         diagnostics.push(document.diagnostic(

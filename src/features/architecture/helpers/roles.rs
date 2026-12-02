@@ -6,7 +6,8 @@ use crate::{
         models::{Diagnostic, Source},
     },
 };
-use std::path::Path;
+use rayon::prelude::*;
+use std::{collections::HashMap, path::Path};
 
 pub const STRUCTURAL: &[(&str, &str)] = &[
     ("nodes", "node"),
@@ -18,10 +19,56 @@ pub const STRUCTURAL: &[(&str, &str)] = &[
     ("constants", "constants"),
 ];
 
-pub fn check_roles(
+pub(super) struct BaseIndex<'a> {
+    by_class: HashMap<&'a str, &'a str>,
+    by_path: HashMap<&'a str, &'a str>,
+}
+
+impl<'a> BaseIndex<'a> {
+    pub(super) fn build(corpus: &'a crate::shared::models::Corpus) -> Self {
+        let mut by_class = HashMap::new();
+        let mut by_path = HashMap::new();
+        for source in corpus.sources.iter().chain(&corpus.excluded_sources) {
+            let base = source.base.as_deref().unwrap_or("RefCounted");
+            if let Some(name) = source.class_name.as_deref() {
+                by_class.entry(name).or_insert(base);
+            }
+            by_path.entry(source.path.as_str()).or_insert(base);
+        }
+        Self { by_class, by_path }
+    }
+
+    fn parent(&self, base: &str) -> Option<&'a str> {
+        let path = base.trim_matches(['\'', '"']).strip_prefix("res://");
+        self.by_class
+            .get(base)
+            .copied()
+            .or_else(|| path.and_then(|target| self.by_path.get(target).copied()))
+    }
+}
+
+pub(super) fn check_roles_all(
+    project: &Project,
+    corpus: &crate::shared::models::Corpus,
+) -> crate::shared::models::Outcome<Vec<Diagnostic>> {
+    let bases = BaseIndex::build(corpus);
+    let per_source = corpus
+        .sources
+        .par_iter()
+        .map(|source| {
+            let mut local = source.diagnostics.clone();
+            check_roles_indexed(project, source, corpus, &bases, &mut local)?;
+            Ok(local)
+        })
+        .collect::<crate::shared::models::Outcome<Vec<_>>>()?;
+    Ok(per_source.into_iter().flatten().collect())
+}
+
+fn check_roles_indexed(
     project: &Project,
     source: &Source,
     corpus: &crate::shared::models::Corpus,
+    bases: &BaseIndex<'_>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> crate::shared::models::Outcome<()> {
     check_suppressions(source, diagnostics);
@@ -68,7 +115,9 @@ pub fn check_roles(
         }
     }
     if !source.path.ends_with(".gd") {
-        if (is_asset(&source.path, &super::file_roles::catalog()?)
+        if super::script_roles::is_script(&source.path) && source.layer == "tooling" {
+            super::script_roles::check(project, source, diagnostics)?;
+        } else if (is_asset(&source.path, super::file_roles::catalog()?)
             || is_classified(project, &source.path))
             && !entrypoint
         {
@@ -103,7 +152,7 @@ pub fn check_roles(
     if entrypoint {
         return Ok(());
     }
-    check_layout(project, source, corpus, stem, local, diagnostics)
+    check_layout(project, source, bases, stem, local, diagnostics)
 }
 
 fn check_suppressions(source: &Source, diagnostics: &mut Vec<Diagnostic>) {
@@ -146,7 +195,7 @@ fn check_suppressions(source: &Source, diagnostics: &mut Vec<Diagnostic>) {
 fn check_layout(
     project: &Project,
     source: &Source,
-    corpus: &crate::shared::models::Corpus,
+    bases: &BaseIndex<'_>,
     stem: &str,
     local: &str,
     diagnostics: &mut Vec<Diagnostic>,
@@ -176,10 +225,10 @@ fn check_layout(
                 local,
                 "<subject>_<script role>.gd",
             ));
-            check_functions(source, None, "<unresolved>", &roles, diagnostics);
+            check_functions(source, None, "<unresolved>", roles, diagnostics);
             return Ok(());
         };
-        check_base(source, corpus, role, diagnostics)?;
+        check_base(source, bases, role, diagnostics)?;
         let functional_role = functional
             .iter()
             .any(|(plural, _)| plural == role)
@@ -187,7 +236,7 @@ fn check_layout(
         if collection.is_some() {
             check_collection_size(project, source, diagnostics);
         }
-        check_functions(source, functional_role, role, &roles, diagnostics);
+        check_functions(source, functional_role, role, roles, diagnostics);
         return Ok(());
     }
     let suffix = STRUCTURAL
@@ -214,7 +263,7 @@ fn check_layout(
                 &format!("{role}/<subject>_{singular}.gd"),
             ));
         }
-        check_base(source, corpus, role, diagnostics)?;
+        check_base(source, bases, role, diagnostics)?;
     } else if collection.is_none() {
         diagnostics.push(issue(
             &source.path,
@@ -229,7 +278,7 @@ fn check_layout(
     if collection.is_some() {
         check_collection_size(project, source, diagnostics);
     }
-    check_functions(source, functional_role, role, &roles, diagnostics);
+    check_functions(source, functional_role, role, roles, diagnostics);
     Ok(())
 }
 
@@ -307,11 +356,11 @@ fn check_functions(
 
 fn check_base(
     source: &Source,
-    corpus: &crate::shared::models::Corpus,
+    bases: &BaseIndex<'_>,
     role: &str,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> crate::shared::models::Outcome<()> {
-    let base = ancestry(source, corpus);
+    let base = ancestry(source, bases);
     let engine = engine_role_bases()?;
     let base = engine.get(&base).map_or(base.as_str(), String::as_str);
     let expected = match role {
@@ -334,41 +383,39 @@ fn check_base(
     Ok(())
 }
 
-fn engine_role_bases()
--> crate::shared::models::Outcome<&'static std::collections::BTreeMap<String, String>> {
-    use std::{collections::BTreeMap, sync::OnceLock};
-    static BASES: OnceLock<Result<BTreeMap<String, String>, String>> = OnceLock::new();
-    BASES
+#[derive(serde::Deserialize)]
+pub(super) struct EngineClasses {
+    pub(super) classes: std::collections::BTreeSet<String>,
+    pub(super) role_bases: std::collections::BTreeMap<String, String>,
+}
+
+pub(super) fn engine_classes() -> crate::shared::models::Outcome<&'static EngineClasses> {
+    use std::sync::OnceLock;
+    static ENGINE: OnceLock<Result<EngineClasses, String>> = OnceLock::new();
+    ENGINE
         .get_or_init(|| {
-            #[derive(serde::Deserialize)]
-            struct Catalog {
-                role_bases: BTreeMap<String, String>,
-            }
-            serde_json::from_str::<Catalog>(include_str!("../../../../policy/engine-classes.json"))
-                .map(|catalog| catalog.role_bases)
-                .map_err(|error| format!("Invalid engine ancestry catalog: {error}"))
+            serde_json::from_str::<EngineClasses>(include_str!(
+                "../../../../policy/engine-classes.json"
+            ))
+            .map_err(|error| format!("Invalid engine ancestry catalog: {error}"))
         })
         .as_ref()
         .map_err(|error| error.clone().into())
 }
 
-fn ancestry(source: &Source, corpus: &crate::shared::models::Corpus) -> String {
+fn engine_role_bases()
+-> crate::shared::models::Outcome<&'static std::collections::BTreeMap<String, String>> {
+    Ok(&engine_classes()?.role_bases)
+}
+
+fn ancestry(source: &Source, bases: &BaseIndex<'_>) -> String {
     let mut base = source.base.as_deref().unwrap_or("RefCounted").to_owned();
     let mut visited = std::collections::BTreeSet::new();
     while visited.insert(base.clone()) {
-        let path = base.trim_matches(['\'', '"']).strip_prefix("res://");
-        let parent = corpus
-            .sources
-            .iter()
-            .chain(&corpus.excluded_sources)
-            .find(|source| {
-                source.class_name.as_deref() == Some(base.as_str())
-                    || path == Some(source.path.as_str())
-            });
-        let Some(parent) = parent else {
+        let Some(parent) = bases.parent(&base) else {
             break;
         };
-        base = parent.base.as_deref().unwrap_or("RefCounted").into();
+        base = parent.into();
     }
     base
 }

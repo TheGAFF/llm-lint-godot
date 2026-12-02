@@ -219,10 +219,10 @@ fn provision(
         Err(_) if supplied_path.is_some() => return Ok(()),
         Err(error) => return Err(error),
     };
-    if supplied.is_some_and(|binary| !binary.is_official(&release)) {
+    if supplied.is_some_and(|binary| !binary.is_official(release)) {
         return Ok(());
     }
-    let destination = native::cache_path(root, &release)?;
+    let destination = native::cache_path(root, release)?;
     if supplied_path.is_none()
         && archive.is_none()
         && native::verify(&destination, &release.executable_sha256).is_ok()
@@ -237,7 +237,7 @@ fn provision(
     let candidate = if let Some(binary) = supplied_path {
         binary
     } else {
-        install_archive(start, archive, &release, stage.path())?
+        install_archive(start, archive, release, stage.path())?
     };
     let mut staged_binary = tempfile::NamedTempFile::new_in(directory)?;
     io::copy(

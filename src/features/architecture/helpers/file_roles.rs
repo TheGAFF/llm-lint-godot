@@ -7,6 +7,7 @@ use crate::{
         models::{Corpus, Diagnostic, Outcome, Source},
     },
 };
+use std::sync::OnceLock;
 
 #[derive(serde::Deserialize)]
 pub struct FileRole {
@@ -16,10 +17,17 @@ pub struct FileRole {
     pub aliases: Vec<String>,
 }
 
-pub fn catalog() -> Outcome<Vec<FileRole>> {
-    Ok(serde_json::from_str(include_str!(
-        "../../../../policy/file-roles.json"
-    ))?)
+pub fn catalog() -> Outcome<&'static [FileRole]> {
+    static CATALOG: OnceLock<Result<Vec<FileRole>, String>> = OnceLock::new();
+    CATALOG
+        .get_or_init(|| {
+            serde_json::from_str::<Vec<FileRole>>(include_str!(
+                "../../../../policy/file-roles.json"
+            ))
+            .map_err(|error| format!("Invalid file roles catalog: {error}"))
+        })
+        .as_deref()
+        .map_err(|error| error.clone().into())
 }
 
 pub fn validity(
@@ -109,12 +117,7 @@ pub fn check(
     }
     let filename = source.path.rsplit('/').next().unwrap_or("");
     let stem = filename.rsplit_once('.').map_or(filename, |(stem, _)| stem);
-    let suffix = format!("_{}", role.role);
-    let valid = stem.strip_suffix(&suffix).is_some_and(|subject| {
-        crate::shared::helpers::snake_case(subject)
-            && subject.chars().any(|ch| ch.is_ascii_lowercase())
-    });
-    if !valid {
+    if !crate::shared::helpers::has_role_suffix(stem, &role.role) {
         diagnostics.push(issue(
             &source.path,
             1,
@@ -132,7 +135,10 @@ pub fn check_collisions(corpus: &Corpus, diagnostics: &mut Vec<Diagnostic>) {
     let mut destinations: std::collections::BTreeMap<String, std::collections::BTreeSet<String>> =
         std::collections::BTreeMap::new();
     for diagnostic in diagnostics.iter().filter(|item| {
-        item.item == "<asset>"
+        (item.item == "<asset>"
+            || (item.item == "<script>"
+                && !item.expected.contains('<')
+                && item.expected.contains('.')))
             && ["architecture/role-filename", "architecture/role-placement"]
                 .contains(&item.rule.as_str())
     }) {

@@ -1,0 +1,33 @@
+{
+  "rule": "architecture/document-reference",
+  "passing": {
+    "args": [],
+    "files": {
+      "llm-lint.godot.toml": "version = 1\n",
+      "project.godot": "[application]\n",
+      "README.md": "[Source](project.godot)\n"
+    },
+    "operation": "architecture",
+    "directories": [
+      "src"
+    ]
+  },
+  "failing": {
+    "args": [],
+    "files": {
+      "llm-lint.godot.toml": "version = 1\n",
+      "project.godot": "[application]\n",
+      "README.md": "[Source](missing.md)\n"
+    },
+    "operation": "architecture",
+    "directories": [
+      "src"
+    ]
+  },
+  "expected": {
+    "path": "README.md",
+    "line": 1,
+    "item": "missing.md",
+    "severity": "error"
+  }
+}

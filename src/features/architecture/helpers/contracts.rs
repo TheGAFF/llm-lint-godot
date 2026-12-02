@@ -8,6 +8,7 @@ use crate::{
         models::{Corpus, Diagnostic, Outcome, Source},
     },
 };
+use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
 
@@ -96,7 +97,7 @@ fn inferred_constructor(node: Node<'_>, text: &str) -> Option<String> {
 struct Index<'a> {
     scripts: BTreeMap<&'a str, Script>,
     globals: BTreeMap<&'a str, &'a str>,
-    engines: BTreeSet<String>,
+    engines: &'static BTreeSet<String>,
 }
 
 impl Index<'_> {
@@ -267,88 +268,103 @@ pub(super) fn check_contracts(
     trees: &super::sources::ScriptTrees,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Outcome<()> {
-    let mut index = Index {
-        scripts: BTreeMap::new(),
-        globals: BTreeMap::new(),
-        engines: serde_json::from_str::<serde_json::Value>(include_str!(
-            "../../../../policy/engine-classes.json"
-        ))?["classes"]
-            .as_array()
-            .ok_or("Invalid engine class catalog")?
-            .iter()
-            .filter_map(|value| value.as_str().map(str::to_owned))
-            .collect(),
-    };
-    for source in corpus
+    let gd_sources: Vec<_> = corpus
         .sources
         .iter()
         .chain(&corpus.excluded_sources)
         .filter(|source| source.path.ends_with(".gd"))
-    {
-        let tree = trees
-            .get(&source.path)
-            .ok_or("Missing GDScript syntax tree")?;
-        let mut script = Script::default();
-        inspect(tree.root_node(), &source.text, "", &mut script);
-        index.scripts.insert(&source.path, script);
-        if let Some(name) = &source.class_name {
-            index.globals.insert(name, &source.path);
+        .collect();
+    let parsed = gd_sources
+        .par_iter()
+        .map(|source| {
+            let tree = trees
+                .get(&source.path)
+                .ok_or("Missing GDScript syntax tree")?;
+            let mut script = Script::default();
+            inspect(tree.root_node(), &source.text, "", &mut script);
+            Ok((source.path.as_str(), script, source.class_name.as_deref()))
+        })
+        .collect::<Outcome<Vec<_>>>()?;
+    let mut index = Index {
+        scripts: BTreeMap::new(),
+        globals: BTreeMap::new(),
+        engines: &super::roles::engine_classes()?.classes,
+    };
+    for (path, script, class_name) in parsed {
+        index.scripts.insert(path, script);
+        if let Some(name) = class_name {
+            index.globals.insert(name, path);
         }
     }
-    for source in &corpus.sources {
-        if source.testing
-            || project
-                .settings
-                .entrypoints
-                .iter()
-                .any(|entry| entry.path == source.path)
-        {
-            continue;
-        }
-        let settings = options(
-            &project.settings.rules,
-            &project.settings.overrides,
-            "architecture/companion-files",
-            &source.path,
-        );
-        for (id, target) in missing_companions(&project.root, &source.path, &settings)? {
-            diagnostics.push(issue(
-                &source.path,
-                1,
-                1,
-                "architecture/companion-files",
-                "<script>",
-                &format!("Missing {id}: {target}"),
-                "Create the required companion file",
-            ));
-        }
-        let Some(script) = index.scripts.get(source.path.as_str()) else {
-            continue;
-        };
-        let settings = options(
-            &project.settings.rules,
-            &project.settings.overrides,
-            "architecture/mapper-return-type",
-            &source.path,
-        );
-        let declarations = options(
-            &project.settings.rules,
-            &project.settings.overrides,
-            "architecture/mapper-output-declaration",
-            &source.path,
-        );
-        for mapper in &script.functions {
-            check_mapper(
-                &index,
-                source,
-                mapper,
-                &settings,
-                &declarations,
-                diagnostics,
-            );
-        }
+    let per_source = corpus
+        .sources
+        .par_iter()
+        .map(|source| check_source_contracts(project, &index, source))
+        .collect::<Outcome<Vec<_>>>()?;
+    for items in per_source {
+        diagnostics.extend(items);
     }
     Ok(())
+}
+
+fn check_source_contracts(
+    project: &Project,
+    index: &Index<'_>,
+    source: &Source,
+) -> Outcome<Vec<Diagnostic>> {
+    if source.testing
+        || project
+            .settings
+            .entrypoints
+            .iter()
+            .any(|entry| entry.path == source.path)
+    {
+        return Ok(Vec::new());
+    }
+    let mut diagnostics = Vec::new();
+    let settings = options(
+        &project.settings.rules,
+        &project.settings.overrides,
+        "architecture/companion-files",
+        &source.path,
+    );
+    for (id, target) in missing_companions(&project.root, &source.path, &settings)? {
+        diagnostics.push(issue(
+            &source.path,
+            1,
+            1,
+            "architecture/companion-files",
+            "<script>",
+            &format!("Missing {id}: {target}"),
+            "Create the required companion file",
+        ));
+    }
+    let Some(script) = index.scripts.get(source.path.as_str()) else {
+        return Ok(diagnostics);
+    };
+    let settings = options(
+        &project.settings.rules,
+        &project.settings.overrides,
+        "architecture/mapper-return-type",
+        &source.path,
+    );
+    let declarations = options(
+        &project.settings.rules,
+        &project.settings.overrides,
+        "architecture/mapper-output-declaration",
+        &source.path,
+    );
+    for mapper in &script.functions {
+        check_mapper(
+            index,
+            source,
+            mapper,
+            &settings,
+            &declarations,
+            &mut diagnostics,
+        );
+    }
+    Ok(diagnostics)
 }
 
 fn check_mapper(

@@ -1,4 +1,4 @@
-use super::batches;
+use super::{batches, formatting};
 use crate::{
     features::{
         configuration::{
@@ -10,7 +10,7 @@ use crate::{
     },
     shared::models::Outcome,
 };
-use std::process::Command;
+use std::process::{Command, Output};
 
 pub fn native_checks(project: &Project, paths: &[String], formatting: bool) -> Outcome<i32> {
     native_checks_with(project, paths, formatting, false, None, &mut |_| {})
@@ -36,7 +36,7 @@ pub(crate) fn native_checks_with(
         if !tool.auto && !tool.sha256.eq_ignore_ascii_case(&release.executable_sha256) {
             return Err("Project configuration cannot authorize custom gdstyle executables; supply --gdstyle-executable and --gdstyle-sha256".into());
         }
-        let binary = native::cache_path(&project.root, &release)?;
+        let binary = native::cache_path(&project.root, release)?;
         native::verify(&binary, &release.executable_sha256).map_err(|error| {
             format!("Run godot-llm-lint init to provision the pinned gdstyle: {error}")
         })?;
@@ -46,7 +46,7 @@ pub(crate) fn native_checks_with(
         return Ok(0);
     }
     let mut status = batches::run(&binary, paths, |batch| {
-        invoke(project, &binary, batch, false, json, observe)
+        invoke(project, &binary, batch, observe)
     })?;
     if formatting {
         status = status.max(formatting_checks(project, &binary, paths, json, observe)?);
@@ -58,10 +58,18 @@ fn invoke(
     project: &Project,
     binary: &std::path::Path,
     paths: &[String],
-    formatting: bool,
-    json: bool,
     observe: &mut dyn FnMut(NativeFinding<'_>),
 ) -> Outcome<i32> {
+    let result = command_output(project, binary, paths, false)?;
+    lint_result(project, &result, observe)
+}
+
+fn command_output(
+    project: &Project,
+    binary: &std::path::Path,
+    paths: &[String],
+    formatting: bool,
+) -> Outcome<Output> {
     let mut command = Command::new(binary);
     command.current_dir(&project.root);
     command.arg(if formatting { "fmt" } else { "check" });
@@ -72,81 +80,80 @@ fn invoke(
         command.args(["--format", "json"]);
     }
     command.arg("--").args(paths);
-    let result = command.output()?;
-    if !formatting {
-        if !matches!(result.status.code(), Some(0 | 1)) {
-            return Err(format!(
-                "gdstyle tool failure: {}",
-                String::from_utf8_lossy(&result.stderr)
-            )
-            .into());
-        }
-        let diagnostics: Vec<serde_json::Value> = serde_json::from_slice(&result.stdout)?;
-        let mut errors = 0;
-        let catalog = rules::catalog()?;
-        for diagnostic in diagnostics {
-            let id = format!(
-                "gdstyle/{}",
-                diagnostic["rule"].as_str().ok_or("Missing native rule")?
-            );
-            let definition = catalog
-                .iter()
-                .find(|entry| entry["id"] == id)
-                .ok_or_else(|| format!("Unknown native rule: {id}"))?;
-            let file = diagnostic["file"]
-                .as_str()
-                .ok_or("Missing native diagnostic path")?;
-            let path = std::path::Path::new(file);
-            let filename = path
-                .strip_prefix(&project.root)
-                .unwrap_or(path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            let level = rules::level(
-                &project.settings.rules,
-                &project.settings.overrides,
-                &id,
-                &filename,
-                definition["default"].as_str().unwrap_or("error"),
-            );
-            if level == "off" {
-                continue;
-            }
-            if level == "error" {
-                errors += 1;
-            }
-            observe(NativeFinding {
-                rule: &id,
-                level,
-                path: &filename,
-                line: diagnostic["span"]["line"].as_i64(),
-                column: diagnostic["span"]["column"].as_i64(),
-            });
-            eprintln!(
-                "{}:{}:{} {} {}: {}",
-                filename,
-                diagnostic["span"]["line"],
-                diagnostic["span"]["column"],
-                level,
-                id,
-                diagnostic["message"]
-                    .as_str()
-                    .unwrap_or("Native diagnostic")
-            );
-        }
-        return Ok(i32::from(errors > 0));
+    Ok(command.output()?)
+}
+
+fn lint_result(
+    project: &Project,
+    result: &Output,
+    observe: &mut dyn FnMut(NativeFinding<'_>),
+) -> Outcome<i32> {
+    if !matches!(result.status.code(), Some(0 | 1)) {
+        return Err(format!(
+            "gdstyle tool failure: {}",
+            String::from_utf8_lossy(&result.stderr)
+        )
+        .into());
     }
+    let diagnostics: Vec<serde_json::Value> = serde_json::from_slice(&result.stdout)?;
+    let mut errors = 0;
+    for diagnostic in diagnostics {
+        let id = format!(
+            "gdstyle/{}",
+            diagnostic["rule"].as_str().ok_or("Missing native rule")?
+        );
+        let definition = rules::lookup(&id)?.ok_or_else(|| format!("Unknown native rule: {id}"))?;
+        let file = diagnostic["file"]
+            .as_str()
+            .ok_or("Missing native diagnostic path")?;
+        let path = std::path::Path::new(file);
+        let filename = path
+            .strip_prefix(&project.root)
+            .unwrap_or(path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let level = rules::level(
+            &project.settings.rules,
+            &project.settings.overrides,
+            &id,
+            &filename,
+            &definition.default,
+        );
+        if level == "off" {
+            continue;
+        }
+        if level == "error" {
+            errors += 1;
+        }
+        observe(NativeFinding {
+            rule: &id,
+            level,
+            path: &filename,
+            line: diagnostic["span"]["line"].as_i64(),
+            column: diagnostic["span"]["column"].as_i64(),
+        });
+        eprintln!(
+            "{}:{}:{} {} {}: {}",
+            filename,
+            diagnostic["span"]["line"],
+            diagnostic["span"]["column"],
+            level,
+            id,
+            diagnostic["message"]
+                .as_str()
+                .unwrap_or("Native diagnostic")
+        );
+    }
+    Ok(i32::from(errors > 0))
+}
+
+fn emit_format_output(result: &Output, json: bool) {
     if json {
         eprint!("{}", String::from_utf8_lossy(&result.stdout));
     } else {
         print!("{}", String::from_utf8_lossy(&result.stdout));
     }
     eprint!("{}", String::from_utf8_lossy(&result.stderr));
-    match result.status.code() {
-        Some(0) => Ok(0),
-        Some(1) => Ok(1),
-        _ => Err("gdstyle failed without a lint result".into()),
-    }
 }
 
 fn formatting_checks(
@@ -156,8 +163,28 @@ fn formatting_checks(
     json: bool,
     observe: &mut dyn FnMut(NativeFinding<'_>),
 ) -> Outcome<i32> {
+    let active = paths
+        .iter()
+        .filter(|path| {
+            rules::level(
+                &project.settings.rules,
+                &project.settings.overrides,
+                "formatting/check",
+                path,
+                "error",
+            ) != "off"
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    let changed = formatting::changed_paths(
+        &project.root,
+        binary,
+        &active,
+        |batch| command_output(project, binary, batch, true),
+        |result| emit_format_output(result, json),
+    )?;
     let mut status = 0;
-    for path in paths {
+    for path in &changed {
         let level = rules::level(
             &project.settings.rules,
             &project.settings.overrides,
@@ -165,28 +192,15 @@ fn formatting_checks(
             path,
             "error",
         );
-        if level == "off" {
-            continue;
-        }
-        let found = invoke(
-            project,
-            binary,
-            std::slice::from_ref(path),
-            true,
-            json,
-            observe,
-        )?;
-        if found == 1 {
-            observe(NativeFinding {
-                rule: "formatting/check",
-                level,
-                path,
-                line: None,
-                column: None,
-            });
-        }
+        observe(NativeFinding {
+            rule: "formatting/check",
+            level,
+            path,
+            line: None,
+            column: None,
+        });
         if level == "error" {
-            status = status.max(found);
+            status = 1;
         }
     }
     Ok(status)
