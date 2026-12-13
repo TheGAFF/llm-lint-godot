@@ -180,7 +180,7 @@ dependencies = [
 
 [[package]]
 name = "godot-llm-lint"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "pulldown-cmark",
  "rayon",
