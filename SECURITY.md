@@ -34,3 +34,12 @@ crossbeam-epoch 0.9.18 through Rayon's worker queues.
   warnings for anyhow and rustix. Both crates are outside the normal and
   build dependency graph of the shipped gdstyle CLI. CI accepts these
   warnings only for the same SHA-pinned upstream lockfile.
+- [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649),
+  [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650), and
+  [RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659) apply
+  to `serde_json` deserialization in `serde_json` 1.0.149. The reviewed
+  gdstyle 0.8.0 CLI only serializes diagnostics with
+  `serde_json::to_string_pretty` and never invokes `serde_json`
+  deserialization outside its test suite. CI accepts these advisories only
+  for the SHA-pinned upstream gdstyle lockfile. Reassess and remove them
+  when the upstream lockfile reaches `serde_json` 1.0.157 or later.

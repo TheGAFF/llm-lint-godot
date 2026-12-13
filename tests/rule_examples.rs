@@ -132,15 +132,25 @@ fn rule_documentation_is_current() {
         documentation::render_rules(root),
         "Regenerate rule documentation with the ignored regeneration test"
     );
+    assert_eq!(
+        fs::read_to_string(root.join("policy/rule-examples.json")).unwrap(),
+        documentation::render_rule_examples(root),
+        "Regenerate policy/rule-examples.json with the ignored regeneration test"
+    );
 }
 #[test]
-#[ignore = "Explicit documentation regeneration writes docs/rules.md"]
+#[ignore = "Explicit documentation regeneration writes docs/rules.md and policy/rule-examples.json"]
 fn regenerate_rule_documentation() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     fs::create_dir_all(root.join("docs")).unwrap();
     fs::write(
         root.join("docs/rules.md"),
         documentation::render_rules(root),
+    )
+    .unwrap();
+    fs::write(
+        root.join("policy/rule-examples.json"),
+        documentation::render_rule_examples(root),
     )
     .unwrap();
 }

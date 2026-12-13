@@ -12,6 +12,18 @@ pub(crate) struct RuleMeta {
     pub options: Vec<String>,
 }
 
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+pub(crate) struct RuleExampleSnippet {
+    pub path: String,
+    pub code: String,
+}
+
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+pub(crate) struct RuleExample {
+    pub passing: RuleExampleSnippet,
+    pub failing: RuleExampleSnippet,
+}
+
 struct RulesCatalog {
     entries: Vec<serde_json::Value>,
     by_id: HashMap<String, RuleMeta>,
@@ -174,6 +186,68 @@ pub fn catalog() -> Outcome<&'static [serde_json::Value]> {
 
 pub(crate) fn lookup(id: &str) -> Outcome<Option<&'static RuleMeta>> {
     Ok(rules_catalog()?.by_id.get(id))
+}
+
+pub(crate) fn examples() -> Outcome<&'static BTreeMap<String, RuleExample>> {
+    static EXAMPLES: OnceLock<Result<BTreeMap<String, RuleExample>, String>> = OnceLock::new();
+    EXAMPLES
+        .get_or_init(|| {
+            serde_json::from_str(include_str!("../../../../policy/rule-examples.json"))
+                .map_err(|error| format!("Invalid rule examples catalog: {error}"))
+        })
+        .as_ref()
+        .map_err(|error| error.clone().into())
+}
+
+pub(crate) fn matches_filter(rule_id: &str, pattern: &str) -> bool {
+    let trimmed = pattern.trim_end_matches('/');
+    if trimmed.is_empty() {
+        return false;
+    }
+    rule_id == trimmed
+        || rule_id
+            .strip_prefix(trimmed)
+            .is_some_and(|rest| rest.starts_with('/'))
+        || rule_id.rsplit('/').next() == Some(trimmed)
+}
+
+pub(crate) fn filters_validity(patterns: &[String]) -> Outcome<()> {
+    let entries = catalog()?;
+    for pattern in patterns {
+        let matched = entries.iter().any(|entry| {
+            entry["id"]
+                .as_str()
+                .is_some_and(|id| matches_filter(id, pattern))
+        });
+        if !matched {
+            return Err(
+                format!("Unknown --rule filter: {pattern}; run godot-llm-lint rules").into(),
+            );
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn suppression_guidance(id: &str, configurable: bool) -> &'static str {
+    if id == "formatting/check" {
+        return "Configure per-path via [[overrides]] in llm-lint.godot.toml (\"formatting/check\" = \"warn\" | \"off\").";
+    }
+    if id.starts_with("duplicates/") {
+        return "Record a reviewed [[duplicate_exceptions]] entry in llm-lint.godot.toml with id, rules, reason, and members.";
+    }
+    if id.starts_with("gdstyle/") {
+        return "Place `# reason: <why>` above the line and `# gdstyle:ignore=<short-rule>` inline (never `# gdstyle:ignore-file`).";
+    }
+    if id == "architecture/bundle-placement" || id == "architecture/bundle-companion" {
+        return "Next-line `# llm-lint-ignore <rule>: <reason>` (or `; llm-lint-ignore ...` in .tscn/.tres), or `[[bundles.exclusions]]` in llm-lint.godot.toml.";
+    }
+    if id == "architecture/bundle-size" {
+        return "Directory-scoped `[[bundles.exclusions]]` in llm-lint.godot.toml with path, rule, and technical reason.";
+    }
+    if id.starts_with("architecture/") && configurable {
+        return "Next-line `# llm-lint-ignore <rule>: <reason>` (or `; llm-lint-ignore ...` in .tscn/.tres), or an exact `[[exceptions]]` entry in llm-lint.godot.toml.";
+    }
+    "Not suppressible (input-integrity rule; fix the underlying condition)."
 }
 
 pub fn rules_validity(

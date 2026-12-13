@@ -361,7 +361,20 @@ fn source_edits_trigger_same_day_review_without_git_or_lint_writes() {
     );
     let record = fs::read(root.path().join(RECORD)).unwrap();
     let terminal = command(root.path(), &["architecture", GUIDE]);
-    assert!(String::from_utf8_lossy(&terminal.stderr).contains("Modified: inputs/options.json"));
+    let compact_out = String::from_utf8_lossy(&terminal.stdout);
+    assert!(
+        compact_out.contains("modified: inputs/options.json"),
+        "{compact_out}"
+    );
+    assert!(
+        compact_out.contains(&format!("godot-llm-lint docs review {GUIDE}")),
+        "{compact_out}"
+    );
+    let detailed = command(
+        root.path(),
+        &["architecture", GUIDE, "--format", "detailed"],
+    );
+    assert!(String::from_utf8_lossy(&detailed.stdout).contains("Modified: inputs/options.json"));
     assert_eq!(
         fs::read_to_string(root.path().join(GUIDE)).unwrap(),
         reviewed

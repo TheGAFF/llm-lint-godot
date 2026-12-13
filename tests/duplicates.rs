@@ -54,10 +54,14 @@ fn warnings_are_grouped_once_and_details_are_opt_in() {
     assert!(String::from_utf8_lossy(&default.stdout).contains("4 production, 5 test, 1 capture"));
     let detailed = run(&["--duplicate-warnings", "capture"]);
     assert!(detailed.status.success());
-    let stderr = String::from_utf8(detailed.stderr).unwrap();
-    assert!(stderr.contains("Duplicate warnings [capture]"));
-    assert!(!stderr.contains("Duplicate warnings [test]"));
-    assert!(stderr.contains(paths[3]) && stderr.contains(paths[4]));
+    assert!(detailed.stderr.is_empty());
+    let stdout = String::from_utf8(detailed.stdout).unwrap();
+    assert!(stdout.contains("capture)"), "{stdout}");
+    assert!(!stdout.contains("test)"), "{stdout}");
+    assert!(
+        stdout.contains(paths[3]) && stdout.contains(paths[4]),
+        "{stdout}"
+    );
     let invalid = run(&["--duplicate-warnings", "capture", "--json"]);
     assert_eq!(invalid.status.code(), Some(2));
     let json = run(&["--json"]);

@@ -300,7 +300,7 @@ fn terminating_a_waiting_writer_leaves_the_last_snapshot_intact() {
     let reached_end_of_check = stdout
         .lines()
         .map(Result::unwrap)
-        .any(|line| line.starts_with("Duplicates:"));
+        .any(|line| line.starts_with("OK:") || line.starts_with("FAIL:"));
     let terminated = child.kill().is_ok();
     child.wait().unwrap();
     database.execute_batch("ROLLBACK").unwrap();

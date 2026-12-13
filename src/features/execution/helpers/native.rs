@@ -13,14 +13,13 @@ use crate::{
 use std::process::{Command, Output};
 
 pub fn native_checks(project: &Project, paths: &[String], formatting: bool) -> Outcome<i32> {
-    native_checks_with(project, paths, formatting, false, None, &mut |_| {})
+    native_checks_with(project, paths, formatting, None, &mut |_| {})
 }
 
 pub(crate) fn native_checks_with(
     project: &Project,
     paths: &[String],
     formatting: bool,
-    json: bool,
     selected: Option<&NativeOverride>,
     observe: &mut dyn FnMut(NativeFinding<'_>),
 ) -> Outcome<i32> {
@@ -49,7 +48,7 @@ pub(crate) fn native_checks_with(
         invoke(project, &binary, batch, observe)
     })?;
     if formatting {
-        status = status.max(formatting_checks(project, &binary, paths, json, observe)?);
+        status = status.max(formatting_checks(project, &binary, paths, observe)?);
     }
     Ok(status)
 }
@@ -125,42 +124,25 @@ fn lint_result(
         if level == "error" {
             errors += 1;
         }
+        let message = diagnostic["message"]
+            .as_str()
+            .unwrap_or("Native diagnostic");
         observe(NativeFinding {
             rule: &id,
             level,
             path: &filename,
             line: diagnostic["span"]["line"].as_i64(),
             column: diagnostic["span"]["column"].as_i64(),
+            message: Some(message),
         });
-        eprintln!(
-            "{}:{}:{} {} {}: {}",
-            filename,
-            diagnostic["span"]["line"],
-            diagnostic["span"]["column"],
-            level,
-            id,
-            diagnostic["message"]
-                .as_str()
-                .unwrap_or("Native diagnostic")
-        );
     }
     Ok(i32::from(errors > 0))
-}
-
-fn emit_format_output(result: &Output, json: bool) {
-    if json {
-        eprint!("{}", String::from_utf8_lossy(&result.stdout));
-    } else {
-        print!("{}", String::from_utf8_lossy(&result.stdout));
-    }
-    eprint!("{}", String::from_utf8_lossy(&result.stderr));
 }
 
 fn formatting_checks(
     project: &Project,
     binary: &std::path::Path,
     paths: &[String],
-    json: bool,
     observe: &mut dyn FnMut(NativeFinding<'_>),
 ) -> Outcome<i32> {
     let active = paths
@@ -181,7 +163,7 @@ fn formatting_checks(
         binary,
         &active,
         |batch| command_output(project, binary, batch, true),
-        |result| emit_format_output(result, json),
+        |_| {},
     )?;
     let mut status = 0;
     for path in &changed {
@@ -198,6 +180,7 @@ fn formatting_checks(
             path,
             line: None,
             column: None,
+            message: None,
         });
         if level == "error" {
             status = 1;

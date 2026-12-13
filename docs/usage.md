@@ -8,14 +8,26 @@ upgrading.
 
 - `check` runs architecture, native lint, formatting checks, and configured
   duplicate detection. `lint` omits the formatting check.
-- `check --json` emits one report with `architecture`, `native` (lint and
-  formatting findings), and `duplicates` (null when disabled).
-- `architecture --json` and `duplicates --json` report findings for automation.
-  Add paths relative to the project root to focus a check. Architecture expands
-  targets to their owners and includes dependent living documents. Duplicate
-  detection compares the target against the complete corpus.
-- `rules --json` lists rule IDs and supported settings. The
-  [rule reference](rules.md) includes executable examples.
+- By default, terminal output uses a unified compact format on stdout
+  (`path:line:rule [E|W] message`) sorted errors-first by file and line, capped
+  at 15 findings per rule and 50 total with an omission summary and a single
+  `OK:` / `FAIL:` footer. Use `--format compact|detailed|json|ndjson` (`--json`
+  is an alias for `--format json`).
+- `check --json`, `lint --json`, `architecture --json`, and `duplicates --json`
+  emit version 1 JSON reports for automation; `--format ndjson` streams one
+  unified JSON object per finding plus a final summary line.
+- Filter or reshape non-JSON output with `--errors-only`, repeatable
+  `--rule <id-or-prefix>`, `--limit N`, `--max-per-rule N` (`0` = unlimited),
+  `--summary`, and `--group-by file|rule`.
+- Target Git changes directly with `--changed` (working tree and untracked
+  files) or `--since <git-ref>`. Deleted files automatically map to their
+  nearest existing parent directory. Add explicit paths relative to the project
+  root to focus a check. Architecture expands targets to their owners and
+  includes dependent living documents. Duplicate detection compares the target
+  against the complete corpus.
+- `rules [query] [--json]` lists or filters rules, and `explain <rule> [--json]`
+  prints a rule's default, options, suppression syntax, and passing/failing
+  examples. The [rule reference](rules.md) includes executable examples.
 - Add `--timings` to `check`, `lint`, `architecture`, or `duplicates` for a
   phase summary in milliseconds on stderr. The native phase includes style
   and, for `check`, formatting.
@@ -51,7 +63,10 @@ same syntax works in PowerShell and POSIX shells; quote paths containing spaces.
 
 ```sh
 godot-llm-lint check src/features/combat src/shared/models/player_model.gd --timings
-godot-llm-lint check "src/features/combat/testing" "src/shared/models" --json --timings
+godot-llm-lint check --changed --errors-only
+godot-llm-lint check --since main --summary
+godot-llm-lint check "src/features/combat/testing" "src/shared/models" --format ndjson --timings
+godot-llm-lint explain architecture/class-name
 ```
 
 Native style and formatter checks automatically split the selected files into

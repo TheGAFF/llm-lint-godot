@@ -81,7 +81,10 @@ fn help_exit_codes_write_flags_and_fatal_json_are_stable() {
         &["architecture", "--json", "--json"],
         &["architecture", "--timings", "--timings"],
         &["sync", "--check", "--timings"],
-        &["lint", "--json"],
+        &["check", "--format", "bogus"],
+        &["check", "--json", "--format", "compact"],
+        &["check", "--changed", "--since", "HEAD"],
+        &["check", "--rule", "architecture/nonexistent-rule"],
         &["check"],
         &["architecture", "missing", "--json"],
     ] {
@@ -194,20 +197,7 @@ fn native_tool_integrity_lint_format_and_no_mutation() {
     let bad = "extends RefCounted\nstatic func get_value():\n    return 1\n";
     write(root.path(), path, bad);
     assert_eq!(native_checks(&project, &[path.into()], true).unwrap(), 1);
-    let result = std::process::Command::new(env!("CARGO_BIN_EXE_godot-llm-lint"))
-        .current_dir(root.path())
-        .args(["check", path, "--json"])
-        .output()
-        .unwrap();
-    assert_eq!(result.status.code(), Some(1));
-    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
-    assert!(
-        report["native"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|finding| { finding["path"] == path && finding["rule"] == "formatting/check" })
-    );
+    assert_native_json_reports(root.path(), path);
     assert_eq!(
         std::fs::read_to_string(root.path().join(path)).unwrap(),
         bad
@@ -221,6 +211,52 @@ fn native_tool_integrity_lint_format_and_no_mutation() {
     );
     let wrong = discover_project(root.path(), None).unwrap();
     assert!(native_checks(&wrong, &[path.into()], true).is_err());
+}
+
+fn assert_native_json_reports(root: &std::path::Path, path: &str) {
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_godot-llm-lint"))
+        .current_dir(root)
+        .args(["check", path, "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    assert!(
+        result.stderr.is_empty(),
+        "check --json leaked stderr: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let report: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert!(
+        report["native"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|finding| { finding["path"] == path && finding["rule"] == "formatting/check" })
+    );
+    assert!(report["native"].as_array().unwrap().iter().any(|finding| {
+        finding["path"] == path
+            && finding["rule"]
+                .as_str()
+                .is_some_and(|rule| rule.starts_with("gdstyle/"))
+            && finding["message"]
+                .as_str()
+                .is_some_and(|message| !message.is_empty())
+    }));
+    let lint_json = std::process::Command::new(env!("CARGO_BIN_EXE_godot-llm-lint"))
+        .current_dir(root)
+        .args(["lint", path, "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(lint_json.status.code(), Some(1));
+    assert!(lint_json.stderr.is_empty());
+    let lint_report: serde_json::Value = serde_json::from_slice(&lint_json.stdout).unwrap();
+    assert!(
+        lint_report["native"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|finding| finding["rule"] != "formatting/check")
+    );
 }
 
 #[test]

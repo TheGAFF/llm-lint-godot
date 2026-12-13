@@ -1,0 +1,572 @@
+{
+  "architecture/asset-collision": {
+    "failing": {
+      "code": "",
+      "path": "src/features/ui/assets/music/music_addition.ogg"
+    },
+    "passing": {
+      "code": "version=1",
+      "path": "llm-lint.godot.toml"
+    }
+  },
+  "architecture/asset-kind": {
+    "failing": {
+      "code": "",
+      "path": "src/features/ui/assets/play.svg"
+    },
+    "passing": {
+      "code": "version=1",
+      "path": "llm-lint.godot.toml"
+    }
+  },
+  "architecture/bundle-companion": {
+    "failing": {
+      "code": "extends Node",
+      "path": "src/shared/components/sample_node.gd"
+    },
+    "passing": {
+      "code": "extends Node",
+      "path": "src/shared/subject/sample_node.gd"
+    }
+  },
+  "architecture/bundle-configuration": {
+    "failing": {
+      "code": "version = 1\n[bundles]\nowners = ['src/shared']\n[[bundles.companions]]\nanchor = 'src/shared/subject/sample_scene.tscn'\npaths = ['src/shared/subject/sample_node.gd']",
+      "path": "llm-lint.godot.toml"
+    },
+    "passing": {
+      "code": "version = 1\n[bundles]\nowners = ['src/shared']",
+      "path": "llm-lint.godot.toml"
+    }
+  },
+  "architecture/bundle-placement": {
+    "failing": {
+      "code": "extends Node",
+      "path": "src/shared/nodes/sample_node.gd"
+    },
+    "passing": {
+      "code": "extends Node",
+      "path": "src/shared/subject/sample_node.gd"
+    }
+  },
+  "architecture/bundle-size": {
+    "failing": {
+      "code": "extends Node",
+      "path": "src/shared/subject/other_node.gd"
+    },
+    "passing": {
+      "code": "extends Node",
+      "path": "src/shared/subject/sample_node.gd"
+    }
+  },
+  "architecture/class-name": {
+    "failing": {
+      "code": "class_name Wrong\nextends Node\nstatic func validate_run() -> bool:\n\treturn true",
+      "path": "src/features/run/queries/read_run_query.gd"
+    },
+    "passing": {
+      "code": "class_name ReadRunQuery\nextends RefCounted\nstatic func get_run() -> int:\n\treturn 1",
+      "path": "src/features/run/queries/read_run_query.gd"
+    }
+  },
+  "architecture/class-unique": {
+    "failing": {
+      "code": "class_name VendorTest\nextends Node\nfunc badlyNamed() -> void:\n\tpass",
+      "path": "addons/vendor/test.gd"
+    },
+    "passing": {
+      "code": "class_name VendorTest\nextends Node\nfunc badlyNamed() -> void:\n\tpass",
+      "path": "addons/vendor/test.gd"
+    }
+  },
+  "architecture/collection-size": {
+    "failing": {
+      "code": "class_name RunQueries\nextends RefCounted\nstatic func get_run() -> int:\n\treturn 1",
+      "path": "src/features/run/run_queries.gd"
+    },
+    "passing": {
+      "code": "# reason:\n# gdstyle:ignore=quality/type-hint\nextends RefCounted",
+      "path": "src/shared/helpers/value_helpers.gd"
+    }
+  },
+  "architecture/comment-suppression": {
+    "failing": {
+      "code": "class_name BaseResource\nextends Resource\n# llm-lint-ignore architecture/resource-id-type: Unused suppression.\n@export var id: StringName = &\"base\"",
+      "path": "src/features/content/resources/base_resource.gd"
+    },
+    "passing": {
+      "code": "class_name BaseResource\nextends Resource\n@export var id: StringName = &\"base\"",
+      "path": "src/features/content/resources/base_resource.gd"
+    }
+  },
+  "architecture/companion-files": {
+    "failing": {
+      "code": "class UserDto:\n\textends RefCounted\nstatic func map_user_dto() -> UserDto:\n\treturn UserDto.new()",
+      "path": "src/shared/mappers.gd"
+    },
+    "passing": {
+      "code": "class UserDto:\n\textends RefCounted\nstatic func map_user_dto() -> UserDto:\n\treturn UserDto.new()",
+      "path": "src/shared/mappers.gd"
+    }
+  },
+  "architecture/dependency-direction": {
+    "failing": {
+      "code": "extends RefCounted\nconst TEST = preload(\"res://src/features/run/testing/fixture.gd\")",
+      "path": "src/features/run/models/run_model.gd"
+    },
+    "passing": {
+      "code": "# reason:\n# gdstyle:ignore=quality/type-hint\nextends RefCounted",
+      "path": "src/shared/helpers/value_helpers.gd"
+    }
+  },
+  "architecture/dictionary-contract": {
+    "failing": {
+      "code": "class_name RunModel\nextends RefCounted\n\nsignal changed(snapshot: Dictionary)\n\nvar snapshots: Array[Dictionary] = []",
+      "path": "src/features/run/models/run_model.gd"
+    },
+    "passing": {
+      "code": "class_name RunModel\nextends RefCounted\n\nsignal changed(snapshot: RunSnapshotModel)\n\nvar scores_by_player: Dictionary[StringName, int] = {}\n\nfunc score(player_id: StringName) -> int:\n\tvar defaults: Dictionary = {\"score\": 0}\n\treturn int(scores_by_player.get(player_id, defaults[\"score\"]))",
+      "path": "src/features/run/models/run_model.gd"
+    }
+  },
+  "architecture/document-blueprint": {
+    "failing": {
+      "code": "+++\nreviewed = \"2026-01-01\"\n+++\n# Checkpoint\n\n## Summary\n\nCheckpoint behavior and its review evidence.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `project.godot` | Project settings. |\n\n## Decision\n\n- Preserve saves.\n\n## Explanation\n\n- Resume interrupted play.\n\n## Alternatives\n\n- Restarting was rejected.\n\n## Consequences\n\n- Save compatibility is required.\n\n## Related Documents\n\n- [Project](README.md).",
+      "path": "src/features/run/docs/decisions/checkpoint_decision.md"
+    },
+    "passing": {
+      "code": "+++\nreviewed = \"2026-01-01\"\n+++\n# Checkpoint\n\n## Summary\n\nCheckpoint behavior and its review evidence.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `project.godot` | Project settings. |\n\n## Decision\n\n- Preserve saves.\n\n## Rationale\n\n- Resume interrupted play.\n\n## Alternatives\n\n- Restarting was rejected.\n\n## Consequences\n\n- Save compatibility is required.\n\n## Related Documents\n\n- [Project](README.md).",
+      "path": "src/features/run/docs/decisions/checkpoint_decision.md"
+    }
+  },
+  "architecture/document-collision": {
+    "failing": {
+      "code": "+++\nreviewed = \"2026-01-01\"\nsources_hash = \"sha256:9b02d4924bd0ee0415d68dfe6348440aa508fdbdebdc270960c10a3b15196237\"\n+++\n# Checkpoint\n\n## Summary\n\nCheckpoint behavior and its review evidence.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `project.godot` | Project settings. |\n\n## Prerequisites\n\n- A configured project.\n\n## Steps\n\n1. Resume the run.\n\n## Validation\n\n- Confirm the saved run resumes.\n\n## Related Documents\n\n- [Project](README.md).",
+      "path": "src/features/run/docs/guides/save.md"
+    },
+    "passing": {
+      "code": "version=1",
+      "path": "llm-lint.godot.toml"
+    }
+  },
+  "architecture/document-metadata": {
+    "failing": {
+      "code": "+++\nreviewed = \"9999-01-01\"\n+++\n# Checkpoint\n\n## Summary\n\nCheckpoint behavior and its review evidence.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `project.godot` | Project settings. |\n\n## Decision\n\n- Preserve saves.\n\n## Rationale\n\n- Resume interrupted play.\n\n## Alternatives\n\n- Restarting was rejected.\n\n## Consequences\n\n- Save compatibility is required.\n\n## Related Documents\n\n- [Project](README.md).",
+      "path": "src/features/run/docs/decisions/checkpoint_decision.md"
+    },
+    "passing": {
+      "code": "+++\nreviewed = \"2026-01-01\"\n+++\n# Checkpoint\n\n## Summary\n\nCheckpoint behavior and its review evidence.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `project.godot` | Project settings. |\n\n## Decision\n\n- Preserve saves.\n\n## Rationale\n\n- Resume interrupted play.\n\n## Alternatives\n\n- Restarting was rejected.\n\n## Consequences\n\n- Save compatibility is required.\n\n## Related Documents\n\n- [Project](README.md).",
+      "path": "src/features/run/docs/decisions/checkpoint_decision.md"
+    }
+  },
+  "architecture/document-reference": {
+    "failing": {
+      "code": "[Source](missing.md)",
+      "path": "README.md"
+    },
+    "passing": {
+      "code": "[Source](project.godot)",
+      "path": "README.md"
+    }
+  },
+  "architecture/document-role": {
+    "failing": {
+      "code": "# Run",
+      "path": "src/features/run/docs/dump.md"
+    },
+    "passing": {
+      "code": "version=1",
+      "path": "llm-lint.godot.toml"
+    }
+  },
+  "architecture/document-size": {
+    "failing": {
+      "code": "+++\nreviewed = \"2026-01-01\"\n+++\n# Checkpoint\n\n## Summary\n\nCheckpoint behavior and its review evidence.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `project.godot` | Project settings. |\n\n## Decision\n\n- Preserve saves.\n\n## Rationale\n\n- word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word\n\n## Alternatives\n\n- Restarting was rejected.\n\n## Consequences\n\n- Save compatibility is required.\n\n## Related Documents\n\n- [Project](README.md).",
+      "path": "src/features/run/docs/decisions/checkpoint_decision.md"
+    },
+    "passing": {
+      "code": "+++\nreviewed = \"2026-01-01\"\n+++\n# Checkpoint\n\n## Summary\n\nCheckpoint behavior and its review evidence.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `project.godot` | Project settings. |\n\n## Decision\n\n- Preserve saves.\n\n## Rationale\n\n- Resume interrupted play.\n\n## Alternatives\n\n- Restarting was rejected.\n\n## Consequences\n\n- Save compatibility is required.\n\n## Related Documents\n\n- [Project](README.md).",
+      "path": "src/features/run/docs/decisions/checkpoint_decision.md"
+    }
+  },
+  "architecture/document-sources": {
+    "failing": {
+      "code": "+++\nreviewed = \"2026-01-01\"\nsources_hash = \"sha256:9b02d4924bd0ee0415d68dfe6348440aa508fdbdebdc270960c10a3b15196237\"\n+++\n# Checkpoint\n\n## Summary\n\nCheckpoint behavior and its review evidence.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `../outside.txt` | Project settings. |\n\n## Prerequisites\n\n- A configured project.\n\n## Steps\n\n1. Resume the run.\n\n## Validation\n\n- Confirm the saved run resumes.\n\n## Related Documents\n\n- [Project](README.md).",
+      "path": "src/features/run/docs/guides/checkpoint_guide.md"
+    },
+    "passing": {
+      "code": "+++\nreviewed = \"2026-01-01\"\nsources_hash = \"sha256:9b02d4924bd0ee0415d68dfe6348440aa508fdbdebdc270960c10a3b15196237\"\n+++\n# Checkpoint\n\n## Summary\n\nCheckpoint behavior and its review evidence.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `project.godot` | Project settings. |\n\n## Prerequisites\n\n- A configured project.\n\n## Steps\n\n1. Resume the run.\n\n## Validation\n\n- Confirm the saved run resumes.\n\n## Related Documents\n\n- [Project](README.md).",
+      "path": "src/features/run/docs/guides/checkpoint_guide.md"
+    }
+  },
+  "architecture/document-stale": {
+    "failing": {
+      "code": "+++\nreviewed = \"2026-01-01\"\nsources_hash = \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"\n+++\n# Checkpoint\n\n## Summary\n\nCheckpoint behavior and its review evidence.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `project.godot` | Project settings. |\n\n## Prerequisites\n\n- A configured project.\n\n## Steps\n\n1. Resume the run.\n\n## Validation\n\n- Confirm the saved run resumes.\n\n## Related Documents\n\n- [Project](README.md).",
+      "path": "src/features/run/docs/guides/checkpoint_guide.md"
+    },
+    "passing": {
+      "code": "+++\nreviewed = \"2026-01-01\"\nsources_hash = \"sha256:9b02d4924bd0ee0415d68dfe6348440aa508fdbdebdc270960c10a3b15196237\"\n+++\n# Checkpoint\n\n## Summary\n\nCheckpoint behavior and its review evidence.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `project.godot` | Project settings. |\n\n## Prerequisites\n\n- A configured project.\n\n## Steps\n\n1. Resume the run.\n\n## Validation\n\n- Confirm the saved run resumes.\n\n## Related Documents\n\n- [Project](README.md).",
+      "path": "src/features/run/docs/guides/checkpoint_guide.md"
+    }
+  },
+  "architecture/document-structure": {
+    "failing": {
+      "code": "+++\nreviewed = \"2026-01-01\"\nsources_hash = \"sha256:9b02d4924bd0ee0415d68dfe6348440aa508fdbdebdc270960c10a3b15196237\"\n+++\n# Checkpoint\n\n## Summary\n\nCheckpoint behavior and its review evidence.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `project.godot` | Project settings. |\n\n## Prerequisites\n\n- A configured project.\n\n## Steps\n\n- Resume the run.\n\n## Validation\n\n- Confirm the saved run resumes.\n\n## Related Documents\n\n- [Project](README.md).",
+      "path": "src/features/run/docs/guides/checkpoint_guide.md"
+    },
+    "passing": {
+      "code": "+++\nreviewed = \"2026-01-01\"\nsources_hash = \"sha256:9b02d4924bd0ee0415d68dfe6348440aa508fdbdebdc270960c10a3b15196237\"\n+++\n# Checkpoint\n\n## Summary\n\nCheckpoint behavior and its review evidence.\n\n## Key Files\n\n| Path | Purpose |\n| --- | --- |\n| `project.godot` | Project settings. |\n\n## Prerequisites\n\n- A configured project.\n\n## Steps\n\n1. Resume the run.\n\n## Validation\n\n- Confirm the saved run resumes.\n\n## Related Documents\n\n- [Project](README.md).",
+      "path": "src/features/run/docs/guides/checkpoint_guide.md"
+    }
+  },
+  "architecture/duplicate-constant": {
+    "failing": {
+      "code": "class_name BossCastModel\nextends RefCounted\n\nconst _BEAM: StringName = &\"beam\"\n\nfunc is_beam(kind: StringName) -> bool:\n\treturn kind == _BEAM",
+      "path": "src/features/combat/models/boss_cast_model.gd"
+    },
+    "passing": {
+      "code": "class_name BossCastModel\nextends RefCounted\n\nfunc is_beam(kind: StringName) -> bool:\n\treturn kind == BossMoveConstants.BEAM",
+      "path": "src/features/combat/models/boss_cast_model.gd"
+    }
+  },
+  "architecture/dynamic-load": {
+    "failing": {
+      "code": "extends RefCounted\nstatic func load_value(path: String) -> Resource:\n\treturn load(path)",
+      "path": "src/shared/queries/load_query.gd"
+    },
+    "passing": {
+      "code": "extends RefCounted\nstatic func load_value(path: String) -> Resource:\n\treturn load(path)",
+      "path": "src/shared/queries/load_query.gd"
+    }
+  },
+  "architecture/dynamic-load-bound": {
+    "failing": {
+      "code": "extends RefCounted\nstatic func load_run(path: String) -> Resource:\n\treturn load('user://other/run_resource.tres')",
+      "path": "src/features/run/queries/load_run_query.gd"
+    },
+    "passing": {
+      "code": "extends RefCounted",
+      "path": "src/features/run/queries/load_run_query.gd"
+    }
+  },
+  "architecture/dynamic-load-stale": {
+    "failing": {
+      "code": "extends RefCounted",
+      "path": "src/features/run/queries/load_run_query.gd"
+    },
+    "passing": {
+      "code": "extends RefCounted\nstatic func load_run(path: String) -> Resource:\n\treturn load(path)",
+      "path": "src/features/run/queries/load_run_query.gd"
+    }
+  },
+  "architecture/empty-directory": {
+    "failing": {
+      "code": "version = 1",
+      "path": "llm-lint.godot.toml"
+    },
+    "passing": {
+      "code": "version = 1\n[[exceptions]]\npath = \"src/shared/fixtures\"\nrule = \"architecture/empty-directory\"\nitem = \"<directory>\"\nreason = \"The fixture writer expects the directory to exist before running.\"",
+      "path": "llm-lint.godot.toml"
+    }
+  },
+  "architecture/exception-stale": {
+    "failing": {
+      "code": "extends RefCounted",
+      "path": "src/features/run/models/run_model.gd"
+    },
+    "passing": {
+      "code": "class_name Wrong\nextends RefCounted",
+      "path": "src/features/run/models/run_model.gd"
+    }
+  },
+  "architecture/feature-layout": {
+    "failing": {
+      "code": "extends Node",
+      "path": "other.gd"
+    },
+    "passing": {
+      "code": "# reason:\n# gdstyle:ignore=quality/type-hint\nextends RefCounted",
+      "path": "src/shared/helpers/value_helpers.gd"
+    }
+  },
+  "architecture/file-name": {
+    "failing": {
+      "code": "extends Node",
+      "path": "src/features/run/testing/Run.gd"
+    },
+    "passing": {
+      "code": "# reason:\n# gdstyle:ignore=quality/type-hint\nextends RefCounted",
+      "path": "src/shared/helpers/value_helpers.gd"
+    }
+  },
+  "architecture/function-role": {
+    "failing": {
+      "code": "class_name Wrong\nextends Node\nstatic func validate_run() -> bool:\n\treturn true",
+      "path": "src/features/run/queries/read_run_query.gd"
+    },
+    "passing": {
+      "code": "class_name ReadRunQuery\nextends RefCounted\nstatic func get_run() -> int:\n\treturn 1",
+      "path": "src/features/run/queries/read_run_query.gd"
+    }
+  },
+  "architecture/local-variable-snake-case": {
+    "failing": {
+      "code": "class_name SpawnerNode\nextends Node\n\nfunc _ready() -> void:\n\tvar _spawn_cooldown: float = 2.5\n\tprint(_spawn_cooldown)",
+      "path": "src/features/gameplay/nodes/spawner_node.gd"
+    },
+    "passing": {
+      "code": "class_name SpawnerNode\nextends Node\n\nfunc _ready() -> void:\n\tvar spawn_cooldown: float = 2.5\n\tprint(spawn_cooldown)",
+      "path": "src/features/gameplay/nodes/spawner_node.gd"
+    }
+  },
+  "architecture/magic-number": {
+    "failing": {
+      "code": "class_name BossMoveModel\nextends RefCounted\n\nfunc to_seconds(milli: int) -> float:\n\treturn float(milli) / 1000.0",
+      "path": "src/features/combat/models/boss_move_model.gd"
+    },
+    "passing": {
+      "code": "class_name BossMoveModel\nextends RefCounted\n\nconst MILLI_SCALE: float = 1000.0\n\nfunc to_seconds(milli: int) -> float:\n\treturn float(milli) / MILLI_SCALE",
+      "path": "src/features/combat/models/boss_move_model.gd"
+    }
+  },
+  "architecture/magic-string": {
+    "failing": {
+      "code": "class_name BossMoveModel\nextends RefCounted\n\nvar kind: String = \"\"\n\nfunc scales_with_speed() -> bool:\n\treturn kind in [\"beam\", \"supernova\"]",
+      "path": "src/features/combat/models/boss_move_model.gd"
+    },
+    "passing": {
+      "code": "class_name BossMoveModel\nextends RefCounted\n\nvar kind: StringName = BossMoveConstants.BEAM\n\nfunc scales_with_speed() -> bool:\n\treturn kind in BossMoveConstants.SPEED_SCALED",
+      "path": "src/features/combat/models/boss_move_model.gd"
+    }
+  },
+  "architecture/mapper-output-declaration": {
+    "failing": {
+      "code": "static func map_user_dto() -> UserDto:\n\treturn UserDto.new()",
+      "path": "src/shared/mappers.gd"
+    },
+    "passing": {
+      "code": "class UserDto:\n\textends RefCounted\nstatic func map_user_dto() -> UserDto:\n\treturn UserDto.new()",
+      "path": "src/shared/mappers.gd"
+    }
+  },
+  "architecture/mapper-return-type": {
+    "failing": {
+      "code": "class UserDto:\n\textends RefCounted\nstatic func map_wrong() -> UserDto:\n\treturn UserDto.new()",
+      "path": "src/shared/mappers.gd"
+    },
+    "passing": {
+      "code": "class UserDto:\n\textends RefCounted\nstatic func map_user_dto() -> UserDto:\n\treturn UserDto.new()",
+      "path": "src/shared/mappers.gd"
+    }
+  },
+  "architecture/member-underscore-required": {
+    "failing": {
+      "code": "class_name SpawnerNode\nextends Node\n\nvar spawn_cooldown: float = 2.5\n\nfunc recalculate_path() -> void:\n\tspawn_cooldown = 1.0\n\nfunc _ready() -> void:\n\trecalculate_path()",
+      "path": "src/features/gameplay/nodes/spawner_node.gd"
+    },
+    "passing": {
+      "code": "class_name SpawnerNode\nextends Node\n\nvar _spawn_cooldown: float = 2.5\n\nfunc _recalculate_path() -> void:\n\t_spawn_cooldown = 1.0\n\nfunc _ready() -> void:\n\t_recalculate_path()",
+      "path": "src/features/gameplay/nodes/spawner_node.gd"
+    }
+  },
+  "architecture/native-suppression": {
+    "failing": {
+      "code": "# reason:\n# gdstyle:ignore=quality/type-hint\nextends RefCounted",
+      "path": "src/shared/helpers/value_helpers.gd"
+    },
+    "passing": {
+      "code": "# reason: Separate mutable instances\n# gdstyle:ignore=quality/allocation-in-loop\nextends RefCounted",
+      "path": "src/shared/helpers/value_helpers.gd"
+    }
+  },
+  "architecture/private-member-access": {
+    "failing": {
+      "code": "class_name PreviewNode\nextends Node\n\nfunc refresh(spawner: SpawnerNode) -> void:\n\tspawner._recalculate_path()",
+      "path": "src/features/ui/nodes/preview_node.gd"
+    },
+    "passing": {
+      "code": "class_name PreviewNode\nextends Node\n\nfunc refresh(spawner: SpawnerNode) -> void:\n\tspawner.recalculate_path()",
+      "path": "src/features/ui/nodes/preview_node.gd"
+    }
+  },
+  "architecture/reference": {
+    "failing": {
+      "code": "[gd_scene format=3]\n[ext_resource path=\"uid://missing\"]",
+      "path": "src/app/scenes/main_scene.tscn"
+    },
+    "passing": {
+      "code": "[gd_scene format=3]\n[ext_resource type=\"Resource\" path=\"uid://world1\" id=\"1\"]",
+      "path": "src/app/scenes/main_scene.tscn"
+    }
+  },
+  "architecture/resource-id-name": {
+    "failing": {
+      "code": "[gd_resource type=\"Resource\" format=3]\n[ext_resource type=\"Script\" path=\"res://src/features/content/resources/base_resource.gd\" id=\"s\"]\n[resource]\nscript = ExtResource(\"s\")\nid = &\"wrong\"",
+      "path": "src/features/content/resources/base_resource.tres"
+    },
+    "passing": {
+      "code": "[gd_resource type=\"Resource\" format=3]\n[ext_resource type=\"Script\" path=\"res://src/features/content/resources/base_resource.gd\" id=\"s\"]\n[resource]\nscript = ExtResource(\"s\")\nid = &\"base\"",
+      "path": "src/features/content/resources/base_resource.tres"
+    }
+  },
+  "architecture/resource-id-type": {
+    "failing": {
+      "code": "class_name BaseResource\nextends Resource\n@export var id: String = \"base\"",
+      "path": "src/features/content/resources/base_resource.gd"
+    },
+    "passing": {
+      "code": "class_name BaseResource\nextends Resource\n@export var id: StringName = &\"base\"",
+      "path": "src/features/content/resources/base_resource.gd"
+    }
+  },
+  "architecture/role-base": {
+    "failing": {
+      "code": "extends Node",
+      "path": "src/features/run/models/run_model.gd"
+    },
+    "passing": {
+      "code": "# reason:\n# gdstyle:ignore=quality/type-hint\nextends RefCounted",
+      "path": "src/shared/helpers/value_helpers.gd"
+    }
+  },
+  "architecture/role-filename": {
+    "failing": {
+      "code": "extends RefCounted\nstatic func get_run() -> int:\n\treturn 1",
+      "path": "src/features/run/queries/run.gd"
+    },
+    "passing": {
+      "code": "# reason:\n# gdstyle:ignore=quality/type-hint\nextends RefCounted",
+      "path": "src/shared/helpers/value_helpers.gd"
+    }
+  },
+  "architecture/role-layout-conflict": {
+    "failing": {
+      "code": "class_name RunQueries\nextends RefCounted\nstatic func get_run() -> int:\n\treturn 1",
+      "path": "src/features/run/run_queries.gd"
+    },
+    "passing": {
+      "code": "# reason:\n# gdstyle:ignore=quality/type-hint\nextends RefCounted",
+      "path": "src/shared/helpers/value_helpers.gd"
+    }
+  },
+  "architecture/role-placement": {
+    "failing": {
+      "code": "extends Node",
+      "path": "other.gd"
+    },
+    "passing": {
+      "code": "# reason:\n# gdstyle:ignore=quality/type-hint\nextends RefCounted",
+      "path": "src/shared/helpers/value_helpers.gd"
+    }
+  },
+  "architecture/stringname-literal": {
+    "failing": {
+      "code": "class_name BaseResource\nextends Resource\n@export var id: StringName = \"base\"",
+      "path": "src/features/content/resources/base_resource.gd"
+    },
+    "passing": {
+      "code": "class_name BaseResource\nextends Resource\n@export var id: StringName = &\"base\"",
+      "path": "src/features/content/resources/base_resource.gd"
+    }
+  },
+  "architecture/syntax": {
+    "failing": {
+      "code": "extends RefCounted\nstatic func get_value( -> int:\n\treturn 1",
+      "path": "src/shared/queries/value_query.gd"
+    },
+    "passing": {
+      "code": "extends RefCounted\nstatic func get_value() -> int:\n\treturn 1",
+      "path": "src/shared/queries/value_query.gd"
+    }
+  },
+  "architecture/testing-name": {
+    "failing": {
+      "code": "extends Node",
+      "path": "src/features/run/testing/Run.gd"
+    },
+    "passing": {
+      "code": "# reason:\n# gdstyle:ignore=quality/type-hint\nextends RefCounted",
+      "path": "src/shared/helpers/value_helpers.gd"
+    }
+  },
+  "architecture/unused-asset": {
+    "failing": {
+      "code": "texture",
+      "path": "src/shared/portraits/leaf_icon.png"
+    },
+    "passing": {
+      "code": "texture",
+      "path": "src/shared/portraits/leaf_icon.png"
+    }
+  },
+  "architecture/utility-state": {
+    "failing": {
+      "code": "extends RefCounted\nvar count: int = 0\nfunc read() -> int:\n\treturn count",
+      "path": "src/features/run/queries/other_query.gd"
+    },
+    "passing": {
+      "code": "# reason:\n# gdstyle:ignore=quality/type-hint\nextends RefCounted",
+      "path": "src/shared/helpers/value_helpers.gd"
+    }
+  },
+  "duplicates/exact": {
+    "failing": {
+      "code": "extends RefCounted\nstatic func compute_one(input: int) -> int:\n\tvar total: int = input\n\ttotal = (total + 0) * 2 - input\n\ttotal = (total + 1) * 2 - input\n\ttotal = (total + 2) * 2 - input\n\ttotal = (total + 3) * 2 - input\n\ttotal = (total + 4) * 2 - input\n\ttotal = (total + 5) * 2 - input\n\ttotal = (total + 6) * 2 - input\n\ttotal = (total + 7) * 2 - input\n\ttotal = (total + 8) * 2 - input\n\ttotal = (total + 9) * 2 - input\n\ttotal = (total + 10) * 2 - input\n\ttotal = (total + 11) * 2 - input\n\ttotal = (total + 12) * 2 - input\n\ttotal = (total + 13) * 2 - input\n\ttotal = (total + 14) * 2 - input\n\ttotal = (total + 15) * 2 - input\n\ttotal = (total + 16) * 2 - input\n\ttotal = (total + 17) * 2 - input\n\treturn total\nstatic func compute_two(input: int) -> int:\n\tvar total: int = input\n\ttotal = (total + 0) * 2 - input\n\ttotal = (total + 1) * 2 - input\n\ttotal = (total + 2) * 2 - input\n\ttotal = (total + 3) * 2 - input\n\ttotal = (total + 4) * 2 - input\n\ttotal = (total + 5) * 2 - input\n\ttotal = (total + 6) * 2 - input\n\ttotal = (total + 7) * 2 - input\n\ttotal = (total + 8) * 2 - input\n\ttotal = (total + 9) * 2 - input\n\ttotal = (total + 10) * 2 - input\n\ttotal = (total + 11) * 2 - input\n\ttotal = (total + 12) * 2 - input\n\ttotal = (total + 13) * 2 - input\n\ttotal = (total + 14) * 2 - input\n\ttotal = (total + 15) * 2 - input\n\ttotal = (total + 16) * 2 - input\n\ttotal = (total + 17) * 2 - input\n\treturn total",
+      "path": "src/features/run/calculators/one_calculator.gd"
+    },
+    "passing": {
+      "code": "extends Node\nfunc calculate_one(input: int) -> int:\n\tvar total: int = input + 8\n\tif total > 10:\n\t\ttotal += 7\n\treturn total * 3",
+      "path": "src/features/ui/nodes/one_node.gd"
+    }
+  },
+  "duplicates/renamed": {
+    "failing": {
+      "code": "extends RefCounted\nstatic func compute_value(input: int) -> int:\n\tvar total: int = input\n\ttotal = (total + 0) * 2 - input\n\ttotal = (total + 1) * 2 - input\n\ttotal = (total + 2) * 2 - input\n\ttotal = (total + 3) * 2 - input\n\ttotal = (total + 4) * 2 - input\n\ttotal = (total + 5) * 2 - input\n\ttotal = (total + 6) * 2 - input\n\ttotal = (total + 7) * 2 - input\n\ttotal = (total + 8) * 2 - input\n\ttotal = (total + 9) * 2 - input\n\ttotal = (total + 10) * 2 - input\n\ttotal = (total + 11) * 2 - input\n\ttotal = (total + 12) * 2 - input\n\ttotal = (total + 13) * 2 - input\n\ttotal = (total + 14) * 2 - input\n\ttotal = (total + 15) * 2 - input\n\ttotal = (total + 16) * 2 - input\n\ttotal = (total + 17) * 2 - input\n\treturn total",
+      "path": "src/features/one/calculators/value_calculator.gd"
+    },
+    "passing": {
+      "code": "extends RefCounted\nstatic func compute_value(input: int) -> int:\n\tvar total: int = input\n\ttotal = (total + 0) * 2 - input\n\ttotal = (total + 1) * 2 - input\n\ttotal = (total + 2) * 2 - input\n\ttotal = (total + 3) * 2 - input\n\ttotal = (total + 4) * 2 - input\n\ttotal = (total + 5) * 2 - input\n\ttotal = (total + 6) * 2 - input\n\ttotal = (total + 7) * 2 - input\n\ttotal = (total + 8) * 2 - input\n\ttotal = (total + 9) * 2 - input\n\ttotal = (total + 10) * 2 - input\n\ttotal = (total + 11) * 2 - input\n\ttotal = (total + 12) * 2 - input\n\ttotal = (total + 13) * 2 - input\n\ttotal = (total + 14) * 2 - input\n\ttotal = (total + 15) * 2 - input\n\ttotal = (total + 16) * 2 - input\n\ttotal = (total + 17) * 2 - input\n\treturn total",
+      "path": "src/features/one/calculators/value_calculator.gd"
+    }
+  },
+  "duplicates/similar": {
+    "failing": {
+      "code": "extends Node\nfunc calculate_one(input: int) -> int:\n\tvar total: int = input + 8\n\tif total > 10:\n\t\ttotal += 7\n\treturn total * 3",
+      "path": "src/features/ui/nodes/one_node.gd"
+    },
+    "passing": {
+      "code": "[gd_resource format=3]\n[resource]\nvalues=[1,2,3,4,5]",
+      "path": "src/features/content/resources/one_resource.tres"
+    }
+  },
+  "formatting/check": {
+    "failing": {
+      "code": "extends RefCounted\nstatic func get_value()->int:\n    return 1",
+      "path": "src/shared/queries/value_query.gd"
+    },
+    "passing": {
+      "code": "extends RefCounted\n\n\nstatic func get_value() -> int:\n\treturn 1",
+      "path": "src/shared/queries/value_query.gd"
+    }
+  },
+  "gdstyle/format/extra-spacing": {
+    "failing": {
+      "code": "extends Node\n\n\nfunc report(value: int) -> void:\n\tprint( value )",
+      "path": "src/shared/nodes/report_node.gd"
+    },
+    "passing": {
+      "code": "extends Node\n\n\nfunc report(value: int) -> void:\n\tprint(value)",
+      "path": "src/shared/nodes/report_node.gd"
+    }
+  },
+  "gdstyle/quality/type-hint": {
+    "failing": {
+      "code": "extends RefCounted\nstatic func get_value():\n\treturn 1",
+      "path": "src/shared/queries/value_query.gd"
+    },
+    "passing": {
+      "code": "extends RefCounted\nstatic func get_value() -> int:\n\treturn 1",
+      "path": "src/shared/queries/value_query.gd"
+    }
+  }
+}

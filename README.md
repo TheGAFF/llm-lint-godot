@@ -6,12 +6,12 @@ The CLI runs locally and requires no model service or API key. Pin the version i
 
 ## Install
 
-Download the archive and its matching `.sha256` file from the [v0.7.0 GitHub release](https://github.com/TheGAFF/llm-lint-godot/releases/tag/v0.7.0). Choose Windows x64, Linux x64, macOS Intel, or macOS Apple Silicon. Verify the archive before extracting it.
+Download the archive and its matching `.sha256` file from the [v0.8.0 GitHub release](https://github.com/TheGAFF/llm-lint-godot/releases/tag/v0.8.0). Choose Windows x64, Linux x64, macOS Intel, or macOS Apple Silicon. Verify the archive before extracting it.
 
 Run these commands from the download directory in Windows PowerShell.
 
 ```powershell
-$archive = 'godot-llm-lint-v0.7.0-x86_64-pc-windows-msvc.zip'
+$archive = 'godot-llm-lint-v0.8.0-x86_64-pc-windows-msvc.zip'
 $expected = ((Get-Content "$archive.sha256" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ine $expected) {
     throw 'Archive checksum mismatch'
@@ -22,7 +22,7 @@ Expand-Archive $archive
 On Linux, run these commands with the archive you downloaded.
 
 ```sh
-archive=godot-llm-lint-v0.7.0-x86_64-unknown-linux-gnu.tar.gz
+archive=godot-llm-lint-v0.8.0-x86_64-unknown-linux-gnu.tar.gz
 sha256sum -c "$archive.sha256" && tar -xzf "$archive"
 ```
 
@@ -34,7 +34,7 @@ You can also build from the release tag on any of these platforms. Install Rust 
 
 ```sh
 rustup toolchain install 1.99.0
-cargo +1.99.0 install --git https://github.com/TheGAFF/llm-lint-godot.git --tag v0.7.0 --locked
+cargo +1.99.0 install --git https://github.com/TheGAFF/llm-lint-godot.git --tag v0.8.0 --locked
 godot-llm-lint --version
 ```
 
@@ -59,9 +59,11 @@ Submit one logical target set per invocation so discovery, native lint and forma
 
 ```sh
 godot-llm-lint check src/features/combat src/shared/models/player_model.gd --timings
+godot-llm-lint check --changed --errors-only
+godot-llm-lint explain architecture/class-name
 ```
 
-Native lint and formatting checks automatically batch targets within a Windows-safe command-line budget. Formatting findings keep each file's configured severity; `off` files skip formatting. `--timings` reports phase costs on stderr. See [scoped checks and batching](docs/usage.md#scoped-checks-and-batching).
+Checks emit a unified compact `path:line:rule [E|W] message` stream on stdout by default (capped at 15 per rule and 50 total; override with `--max-per-rule 0 --limit 0`), and support `--format compact|detailed|json|ndjson`, `--summary`, `--group-by file|rule`, `--errors-only`, repeatable `--rule <id-or-prefix>`, and `--changed` / `--since <ref>`. Native lint and formatting checks automatically batch targets within a Windows-safe command-line budget. Formatting findings keep each file's configured severity; `off` files skip formatting. `--timings` reports phase costs on stderr. See [scoped checks and batching](docs/usage.md#scoped-checks-and-batching).
 
 Use [opt-in lint history](docs/usage.md#lint-history) to record full checks locally and compare results by rule, model, and baseline run.
 
@@ -220,7 +222,7 @@ Numeric limits are configurable. Large bodies below are summarized rather than p
 | [format/trailing-newline](docs/rules.md#gdstyleformattrailing-newline) | `return hp↵↵` at end of file | `return hp↵` |
 | [format/trailing-whitespace](docs/rules.md#gdstyleformattrailing-whitespace) | `return hp···↵` | `return hp↵` |
 
-The [usage guide](docs/usage.md) covers rule settings, file roles, Markdown, and duplicate review. See the [full rule reference](docs/rules.md) for details and the [v0.5.0 release notes](docs/releases/v0.5.0.md) for upgrade steps.
+The [usage guide](docs/usage.md) covers rule settings, file roles, Markdown, and duplicate review. See the [full rule reference](docs/rules.md) for details and the [v0.8.0 release notes](docs/releases/v0.8.0.md) for upgrade steps.
 
 ## Rust development
 
