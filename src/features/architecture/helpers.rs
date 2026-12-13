@@ -15,4 +15,4 @@ pub use analyze_project::{analyze_corpus, analyze_project};
 pub(crate) use identifiers::reference_symbols;
 pub(crate) use identifiers::{audit_symbols, tree as script_tree};
 pub use sources::corpus;
-pub(crate) use sources::{ScriptTrees, identity, parsed_corpus_for};
+pub(crate) use sources::{PRUNED_NAMES, ScriptTrees, identity, parsed_corpus_for};

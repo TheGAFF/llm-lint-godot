@@ -220,7 +220,7 @@ fn cli_checks_report_document_errors_and_leave_markdown_untouched() {
             "{}",
             String::from_utf8_lossy(&output.stderr)
         );
-        assert!(String::from_utf8_lossy(&output.stderr).contains("architecture/role-filename"));
+        assert!(String::from_utf8_lossy(&output.stdout).contains("architecture/role-filename"));
     }
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_godot-llm-lint"))
         .current_dir(root.path())

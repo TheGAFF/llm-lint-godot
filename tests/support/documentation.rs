@@ -1,4 +1,5 @@
-use std::{fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path};
+
 pub fn render_rules(root: &Path) -> String {
     let catalog: Vec<serde_json::Value> =
         serde_json::from_str(&fs::read_to_string(root.join("policy/rules.json")).unwrap()).unwrap();
@@ -50,37 +51,68 @@ pub fn render_rules(root: &Path) -> String {
     output
 }
 
+pub fn render_rule_examples(root: &Path) -> String {
+    let catalog: Vec<serde_json::Value> =
+        serde_json::from_str(&fs::read_to_string(root.join("policy/rules.json")).unwrap()).unwrap();
+    let mut rendered: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+    for rule in catalog {
+        let id = rule["id"].as_str().unwrap();
+        let filename = root
+            .join("examples/rules")
+            .join(format!("{}.json", id.replace('/', "--")));
+        if !filename.exists() {
+            continue;
+        }
+        let example: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(filename).unwrap()).unwrap();
+        let (pass_path, pass_code) = example_snippet(&example, "passing");
+        let (fail_path, fail_code) = example_snippet(&example, "failing");
+        rendered.insert(
+            id.into(),
+            serde_json::json!({
+                "passing": { "path": pass_path, "code": pass_code },
+                "failing": { "path": fail_path, "code": fail_code },
+            }),
+        );
+    }
+    format!("{}\n", serde_json::to_string_pretty(&rendered).unwrap())
+}
+
+fn example_snippet<'a>(example: &'a serde_json::Value, label: &str) -> (&'a str, &'a str) {
+    let files = example[label]["files"].as_object().unwrap();
+    let target = example["expected"]["path"]
+        .as_str()
+        .filter(|file| files.contains_key(*file));
+    let filename = target
+        .or_else(|| {
+            files
+                .keys()
+                .find(|file| {
+                    ["rs", "gd", "tscn", "tres"]
+                        .iter()
+                        .any(|ext| file.ends_with(&format!(".{ext}")))
+                })
+                .map(String::as_str)
+        })
+        .unwrap_or_else(|| files.keys().next().unwrap());
+    (filename, files[filename].as_str().unwrap().trim_end())
+}
+
 fn append_examples(output: &mut String, example: &serde_json::Value) {
     for label in ["passing", "failing"] {
-        let files = example[label]["files"].as_object().unwrap();
-        let target = example["expected"]["path"]
-            .as_str()
-            .filter(|file| files.contains_key(*file));
-        let filename = target
-            .or_else(|| {
-                files
-                    .keys()
-                    .find(|file| {
-                        ["rs", "gd", "tscn", "tres"]
-                            .iter()
-                            .any(|ext| file.ends_with(&format!(".{ext}")))
-                    })
-                    .map(String::as_str)
-            })
-            .unwrap_or_else(|| files.keys().next().unwrap());
+        let (filename, code) = example_snippet(example, label);
         let language = match filename.rsplit('.').next().unwrap() {
             "rs" => "rust",
             "gd" => "gdscript",
             _ => "text",
         };
         output.push_str(&format!(
-            "\n### {}\n\n`{filename}`\n\n```{language}\n{}\n```\n",
+            "\n### {}\n\n`{filename}`\n\n```{language}\n{code}\n```\n",
             if label == "passing" {
                 "Passing"
             } else {
                 "Failing"
             },
-            files[filename].as_str().unwrap().trim_end()
         ));
     }
 }

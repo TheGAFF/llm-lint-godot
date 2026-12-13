@@ -252,11 +252,8 @@ fn asset_diagnostics_are_printed_by_the_cli_with_failure_status() {
         }
         let output = command.output().unwrap();
         assert_eq!(output.status.code(), Some(1));
-        let text = if json {
-            String::from_utf8(output.stdout).unwrap()
-        } else {
-            String::from_utf8(output.stderr).unwrap()
-        };
+        assert!(output.stderr.is_empty());
+        let text = String::from_utf8(output.stdout).unwrap();
         assert!(
             text.contains("src/features/ui/assets/music/addition_normal_music.ogg"),
             "{text}"

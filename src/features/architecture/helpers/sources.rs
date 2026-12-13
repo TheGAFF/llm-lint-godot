@@ -18,7 +18,7 @@ use std::{
 use tree_sitter::{Parser, Tree};
 
 pub(crate) type ScriptTrees = BTreeMap<String, Tree>;
-pub(super) const PRUNED_NAMES: &[&str] = &[
+pub(crate) const PRUNED_NAMES: &[&str] = &[
     ".git",
     ".godot",
     ".tools",
