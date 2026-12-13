@@ -239,13 +239,17 @@ fn provision(
     } else {
         install_archive(start, archive, release, stage.path())?
     };
+    if native::verify(&destination, &release.executable_sha256).is_ok() {
+        return Ok(());
+    }
     let mut staged_binary = tempfile::NamedTempFile::new_in(directory)?;
     io::copy(
         &mut fs::File::open(&candidate)?,
         staged_binary.as_file_mut(),
     )?;
     set_executable(staged_binary.path())?;
-    if let Err(error) = staged_binary.persist(&destination)
+    let staged_path = staged_binary.into_temp_path();
+    if let Err(error) = staged_path.persist(&destination)
         && native::verify(&destination, &release.executable_sha256).is_err()
     {
         return Err(error.into());

@@ -6,12 +6,12 @@ The CLI runs locally and requires no model service or API key. Pin the version i
 
 ## Install
 
-Download the archive and its matching `.sha256` file from the [v0.8.0 GitHub release](https://github.com/TheGAFF/llm-lint-godot/releases/tag/v0.8.0). Choose Windows x64, Linux x64, macOS Intel, or macOS Apple Silicon. Verify the archive before extracting it.
+Download the archive and its matching `.sha256` file from the [v0.8.1 GitHub release](https://github.com/TheGAFF/llm-lint-godot/releases/tag/v0.8.1). Choose Windows x64, Linux x64, macOS Intel, or macOS Apple Silicon. Verify the archive before extracting it.
 
 Run these commands from the download directory in Windows PowerShell.
 
 ```powershell
-$archive = 'godot-llm-lint-v0.8.0-x86_64-pc-windows-msvc.zip'
+$archive = 'godot-llm-lint-v0.8.1-x86_64-pc-windows-msvc.zip'
 $expected = ((Get-Content "$archive.sha256" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ine $expected) {
     throw 'Archive checksum mismatch'
@@ -22,7 +22,7 @@ Expand-Archive $archive
 On Linux, run these commands with the archive you downloaded.
 
 ```sh
-archive=godot-llm-lint-v0.8.0-x86_64-unknown-linux-gnu.tar.gz
+archive=godot-llm-lint-v0.8.1-x86_64-unknown-linux-gnu.tar.gz
 sha256sum -c "$archive.sha256" && tar -xzf "$archive"
 ```
 
@@ -34,7 +34,7 @@ You can also build from the release tag on any of these platforms. Install Rust 
 
 ```sh
 rustup toolchain install 1.99.0
-cargo +1.99.0 install --git https://github.com/TheGAFF/llm-lint-godot.git --tag v0.8.0 --locked
+cargo +1.99.0 install --git https://github.com/TheGAFF/llm-lint-godot.git --tag v0.8.1 --locked
 godot-llm-lint --version
 ```
 
@@ -222,7 +222,7 @@ Numeric limits are configurable. Large bodies below are summarized rather than p
 | [format/trailing-newline](docs/rules.md#gdstyleformattrailing-newline) | `return hp↵↵` at end of file | `return hp↵` |
 | [format/trailing-whitespace](docs/rules.md#gdstyleformattrailing-whitespace) | `return hp···↵` | `return hp↵` |
 
-The [usage guide](docs/usage.md) covers rule settings, file roles, Markdown, and duplicate review. See the [full rule reference](docs/rules.md) for details and the [v0.8.0 release notes](docs/releases/v0.8.0.md) for upgrade steps.
+The [usage guide](docs/usage.md) covers rule settings, file roles, Markdown, and duplicate review. See the [full rule reference](docs/rules.md) for details and the [v0.8.1 release notes](docs/releases/v0.8.1.md) for upgrade steps.
 
 ## Rust development
 
