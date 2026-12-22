@@ -1,0 +1,25 @@
+{
+  "rule": "ui/button-color",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[ui.colors.button_oklch]\nbase_lightness = [0.80]\nlightness_tolerance = 0.04\nchroma = { min = 0.08, max = 0.16 }\n\n[rules]\n\"ui/button-color\" = \"error\"\n",
+      "src/features/ui/nodes/action_button_node.gd": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tvar sb := StyleBoxFlat.new()\n\tsb.bg_color = Color(\"#52e7aa\")\n\tadd_theme_stylebox_override(\"normal\", sb)\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[ui.colors.button_oklch]\nbase_lightness = [0.80]\nlightness_tolerance = 0.04\nchroma = { min = 0.08, max = 0.16 }\n\n[rules]\n\"ui/button-color\" = \"error\"\n",
+      "src/features/ui/nodes/action_button_node.gd": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tvar sb := StyleBoxFlat.new()\n\tsb.bg_color = Color(\"#ff00ff\")\n\tadd_theme_stylebox_override(\"normal\", sb)\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/action_button_node.gd",
+    "line": 6
+  }
+}

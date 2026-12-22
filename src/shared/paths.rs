@@ -5,6 +5,8 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+pub(crate) const DOC_REVIEWS_DIRECTORY: &str = ".llm-lint/doc-reviews";
+
 pub(crate) fn is_link(metadata: &Metadata) -> bool {
     #[cfg(windows)]
     {

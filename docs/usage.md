@@ -21,13 +21,19 @@ upgrading.
   `--summary`, and `--group-by file|rule`.
 - Target Git changes directly with `--changed` (working tree and untracked
   files) or `--since <git-ref>`. Deleted files automatically map to their
-  nearest existing parent directory. Add explicit paths relative to the project
-  root to focus a check. Architecture expands targets to their owners and
-  includes dependent living documents. Duplicate detection compares the target
-  against the complete corpus.
+  nearest existing parent directory while retaining broken cross-owner
+  references, impacted consumer diagnostics, and newly orphaned files or assets.
+  Add explicit paths relative to the project root to focus a check. Architecture
+  expands targets to their owners, impacted dependents, and dependent living
+  documents. Duplicate detection compares the target against the complete corpus.
 - `rules [query] [--json]` lists or filters rules, and `explain <rule> [--json]`
   prints a rule's default, options, suppression syntax, and passing/failing
-  examples. The [rule reference](rules.md) includes executable examples.
+  examples. See the [before-and-after examples](examples.md) for a quick scan
+  or the [rule reference](rules.md) for executable fixtures.
+- Analysis results and per-file native style/formatting results are cached in
+  `.tools/godot-llm-lint/cache.sqlite3` and invalidated automatically when file
+  contents, rules, configuration, or linter version change. Pass `--no-cache` to
+  bypass the cache for a cold run.
 - Add `--timings` to `check`, `lint`, `architecture`, or `duplicates` for a
   phase summary in milliseconds on stderr. The native phase includes style
   and, for `check`, formatting.
@@ -225,12 +231,15 @@ matched files.
 
 ## Asset and Markdown errors in normal checks
 
-Both `check` and `architecture` enforce `architecture/unused-asset` in source and
+Both `check` and `architecture` enforce `architecture/unused-asset` (`error` by
+default) and `architecture/unused-file` (`warn` by default) in source and
 first-party plugin roots. The graph starts from engine settings, enabled editor plugins,
 declared Godot commands, and test entry points. It follows scripts, scenes and resources,
 including UIDs and bounded loaders. Explicit platform icons count. Export filters,
 authoring manifests, import sidecars and Markdown cannot establish a Godot consumer.
 Review caller locations in `asset_coverage_gaps` when retiring an asset that might be loaded dynamically.
+Set `"architecture/unused-file" = "off"` or `"error"` in `[rules]`, or register dynamic
+entrypoints under `[[entrypoints]]` / `[unused].keep_paths`, to adjust file reachability checks.
 
 `architecture/document-reference` checks local links, images, reference definitions,
 project paths, resource paths and heading fragments, including the root README and AGENTS.
@@ -524,3 +533,191 @@ report a finding. Changed functions, unused rules or members, and overlapping
 entries fail validation, including on targeted runs. Error-level findings must
 be fixed at the source. JSON exposes approved findings in `suppressed`, while
 `diagnostics` and active counts describe the remaining findings.
+
+## Vertical-slice feature dependency contracts
+
+Enforce explicit cross-feature boundaries, acyclic dependencies, and bounded
+fan-out with per-feature manifests named `<source_root>/features/<name>/<name>.feature.toml`:
+
+```toml
+# src/features/combat/combat.feature.toml
+depends_on = ["inventory", "characters"]
+public = [
+  "services/combat_service.gd",
+  "models/damage_result_model.gd",
+  "resources/*_resource.tres",
+]
+```
+
+- `depends_on` lists sibling feature names that runtime files in this feature may
+  reference (`shared` is always implicitly allowed; `app` cannot be depended on).
+- `public` lists feature-relative paths or narrow single-segment globs (`*`, `?`)
+  exported to other features and `app`. Recursive `**` wildcards and `testing/`
+  paths are disallowed, and every entry must match at least one non-testing file.
+- `architecture/feature-contract` (`error`, input-integrity) validates manifest
+  placement, naming (`<name>.feature.toml`), schema, and target existence whenever
+  any manifest is present or any feature-contract rule is enabled.
+- Enable enforcement rules in `llm-lint.godot.toml` (all default to `off` for
+  gradual adoption):
+
+```toml
+[rules]
+"architecture/feature-dependency" = "error"
+"architecture/feature-private-access" = "error"
+"architecture/dependency-cycle" = "error"
+"architecture/dependency-stale" = "error"
+
+[rules."architecture/feature-fan-out"]
+level = "error"
+options = { max = 4, max_external_files = 40, max_transitive = 8 }
+
+[[overrides]]
+includes = ["src/features/content/**"]
+[overrides.rules."architecture/feature-fan-out"]
+level = "error"
+options = { max = 0 }
+```
+
+`architecture/dependency-cycle` and `architecture/feature-fan-out` also analyze
+the actual runtime feature graph before manifests are written, making it easy to
+audit existing coupling and cycles first and introduce `<feature>.feature.toml`
+manifests incrementally. Testing files under `**/testing/**` are exempt from
+cross-feature boundary and runtime fan-out checks.
+
+## UI design system and button standards
+
+Seventeen opt-in `ui/*` rules enforce consistent button sizing, padding, spacing,
+shapes, OKLCH color harmony, shared UI palettes, reusable components, panels,
+containment safety, inputs, sliders, separators, scrollbars, progress bars,
+badges, toggles, and typography across `.gd`, `.tscn`, and `.tres` files. All
+seventeen default to `off`; enabling any rule without a `[ui]` table applies
+clean, ergonomic library defaults:
+
+```toml
+[rules]
+"ui/button-size" = "error"
+"ui/button-padding" = "error"
+"ui/button-margin" = "error"
+"ui/button-type" = "error"
+"ui/button-color" = "error"
+"ui/color-palette" = "error"
+"ui/button-reusable" = "error"
+"ui/panel-style" = "error"
+"ui/control-containment" = "error"
+"ui/input-style" = "error"
+"ui/slider-style" = "error"
+"ui/separator-style" = "error"
+"ui/scrollbar-style" = "error"
+"ui/progress-style" = "error"
+"ui/badge-style" = "error"
+"ui/toggle-reusable" = "error"
+"ui/font-scale" = "error"
+```
+
+Built-in `[ui]` defaults (override any key under `[ui.*]` or per-rule `options`):
+
+```toml
+[ui.buttons]
+allowed_types = ["square", "rounded-rect", "chamfered"]
+uniform_border = true
+allowed_border_widths = [0, 2, 3, 4]
+max_corner_radius = 12
+pill_radius_threshold = 20
+
+[ui.buttons.size]
+min_width = 48
+max_width = 640
+min_height = 48
+max_height = 120
+step = 4
+# allowed_widths = []   # opt into discrete scales when desired
+# allowed_heights = []
+
+[ui.buttons.padding]
+min_x = 8
+max_x = 32
+min_y = 4
+max_y = 24
+allow_zero = true       # permits 0x0 on icon-only square buttons / custom cards
+# allowed = []          # opt into exact presets, e.g. [{ x = 0, y = 0 }, { x = 16, y = 10 }]
+
+[ui.buttons.margin]
+allowed_expand_margins = [0]
+allowed_icon_separations = [8, 12]
+allowed_container_separations = [4, 8, 12, 16, 20, 24]
+allowed_container_margins = [0, 8, 12, 16, 20, 24]
+
+[ui.buttons.reusable]
+allow_button_subclass_files = true
+allow_button_root_scenes = true
+forbid_inline_stylebox_override = true
+
+[ui.colors]
+elements = [
+  { name = "ink", hex = "#162039", roles = ["text", "border"] },
+  { name = "surface-light", hex = "#fffdf2", roles = ["surface", "panel"] },
+  { name = "warm-panel", hex = "#fff9dc", roles = ["surface", "panel"] },
+  { name = "surface-dark", hex = "#2b3c63", roles = ["surface", "panel"] },
+  { name = "muted-text", hex = "#526078", roles = ["text", "disabled"] },
+  { name = "border-subtle", hex = "#c5b896", roles = ["border"] },
+  { name = "border-dark", hex = "#465d91", roles = ["border"] },
+  { name = "disabled-fill", hex = "#dad9dc", roles = ["button", "disabled"] },
+  { name = "focus-ring", hex = "#0088ff", roles = ["focus", "border"] },
+  { name = "white", hex = "#ffffff", roles = ["text", "surface", "button"] },
+  { name = "black", hex = "#000000", roles = ["text", "border"] },
+]
+
+[ui.colors.button_oklch]
+base_lightness = [0.80]
+lightness_tolerance = 0.04
+chroma = { min = 0.08, max = 0.16 } # or opt into gamut_fraction = { target = 0.90, tolerance = 0.12 }
+shade_lightness_deltas = [-0.09, 0.0, 0.06]
+hue_group_tolerance_deg = 12.0
+neutral_max_chroma = 0.035
+max_base_colors = 6
+max_shades_per_color = 3
+```
+
+- `ui/button-size` enforces `min_width`, `max_width`, `step`, and discrete
+  scales only on explicit non-zero dimensions (`0` denotes responsive
+  container-driven sizing).
+- `ui/button-padding` treats Godot's `-1` content margin as unset, accepts `0x0`
+  in bounds mode when `allow_zero = true`, and supports `{ x = 0, y = 0 }` in
+  explicit `allowed` preset lists.
+- `ui/button-color` and `ui/color-palette` ignore fully transparent colors
+  (`Color.TRANSPARENT`, `Color(0, 0, 0, 0)`, `#ffffff00`) and skip `bg_color`
+  on `StyleBoxFlat` instances with `draw_center = false`.
+- Control and typography rules configure defaults under `[ui.panels]`,
+  `[ui.containment]`, `[ui.inputs]`, `[ui.sliders]`, `[ui.separators]`,
+  `[ui.scrollbars]`, `[ui.progress_bars]`, `[ui.badges]`, `[ui.toggles]`, and
+  `[ui.typography]` (or per-rule `options`):
+  - `ui/panel-style`: uniform borders, allowed widths (`[0, 2, 4]`),
+    `max_corner_radius = 12`, `pill_radius_threshold = 20`, optional
+    `allowed_corner_details`, `allowed_paddings`, `allowed_shadow_sizes`,
+    `forbid_inline_stylebox_override`, and `allowed_helpers`.
+  - `ui/control-containment`: flags unsized layout/label children inside
+    `BaseButton` without `minimum_size_changed` sync, pre-mount size snapshots,
+    and synchronous layout/theme mutations in `_draw()`, with
+    `allowed_card_components` for auto-sizing card buttons.
+  - `ui/input-style` and `ui/slider-style`: height bounds (`48–88px` inputs,
+    `48–96px` sliders, `height_step = 4`), `max_corner_radius = 12`, focus
+    requirements, optional `allowed_track_heights` / `require_caret_color`, and
+    reusable `allowed_components` / `required_child_helpers`.
+  - `ui/separator-style`, `ui/scrollbar-style`, `ui/progress-style`,
+    `ui/badge-style`, `ui/toggle-reusable`, and `ui/font-scale`: enforce
+    styled dividers (forbidding `ColorRect` hairlines), centralized scrollbar
+    themes with `follow_focus`, progress/badge StyleBox and single-line rules,
+    reusable toggle/tab components, and discrete typography scales
+    (`allowed_sizes = [24, 28, 32, 36, 40, 44, 48]`, `hero_min_size = 56`).
+- Four opt-in `accessibility/*` rules (all `default = "off"`) check readability
+  and keyboard/touch ergonomics across `.gd`, `.tscn`, and `.tres`:
+  - `accessibility/min-contrast`: WCAG 2.1 contrast (`minRatio = 4.5`,
+    `largeTextMinRatio = 3.0`, `largeTextFontSize = 24`,
+    `checkDisabled = false`, `disabledMinRatio = 3.0`, optional
+    `defaultForeground` / `defaultBackground`).
+  - `accessibility/min-font-size`: minimum UI font size (`minSize = 16`).
+  - `accessibility/min-touch-target`: minimum interactive control dimensions
+    (`minSize = 48`).
+  - `accessibility/focus-indicator`: visible focus StyleBox indicators
+    (`forbidEmptyFocus = true`, `minBorderWidth = 2`, optional `requiredColor`,
+    `allowedBorderWidths`).

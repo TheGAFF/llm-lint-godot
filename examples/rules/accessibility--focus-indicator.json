@@ -1,0 +1,25 @@
+{
+  "rule": "accessibility/focus-indicator",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules.\"accessibility/focus-indicator\"]\nlevel = \"error\"\noptions = { forbidEmptyFocus = true, requiredColor = \"#0088ff\", minBorderWidth = 2 }\n",
+      "src/features/ui/nodes/focus_demo_node.gd": "class_name FocusDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar edit := LineEdit.new()\n\tvar focus := StyleBoxFlat.new()\n\tfocus.draw_center = false\n\tfocus.set_border_width_all(4)\n\tfocus.border_color = Color(\"#0088ff\")\n\tedit.add_theme_stylebox_override(\"focus\", focus)\n\tadd_child(edit)\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules.\"accessibility/focus-indicator\"]\nlevel = \"error\"\noptions = { forbidEmptyFocus = true, requiredColor = \"#0088ff\", minBorderWidth = 2 }\n",
+      "src/features/ui/nodes/focus_demo_node.gd": "class_name FocusDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar edit := LineEdit.new()\n\tvar focus := StyleBoxEmpty.new()\n\tedit.add_theme_stylebox_override(\"focus\", focus)\n\tadd_child(edit)\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/focus_demo_node.gd",
+    "line": 6
+  }
+}

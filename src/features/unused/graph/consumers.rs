@@ -1,7 +1,7 @@
 use super::{Graph, Kind, inputs, is_resource};
 use crate::{
     features::{
-        architecture::helpers::ScriptTrees,
+        cache::models::CacheSession,
         configuration::{helpers::inside, models::Project},
     },
     shared::{
@@ -15,34 +15,38 @@ use std::collections::{BTreeSet, VecDeque};
 pub(crate) fn unused_assets(
     project: &Project,
     corpus: &Corpus,
-    trees: &ScriptTrees,
+    cache: Option<&CacheSession>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Outcome<(BTreeSet<String>, Vec<AssetCoverageGap>)> {
-    let mut graph = Graph::index(project, corpus, trees);
-    let mut roots = BTreeSet::new();
+    let mut graph = Graph::index(project, corpus, cache);
+    let mut engine_roots = BTreeSet::new();
     if let Some(settings) = graph.sources.get("project.godot") {
         let mut runtime = BTreeSet::new();
-        graph.project_roots(&settings.text, &mut roots, &mut runtime, engine_setting);
-        roots.extend(runtime);
+        graph.project_roots(
+            &settings.text,
+            &mut engine_roots,
+            &mut runtime,
+            engine_setting,
+        );
+        engine_roots.extend(runtime);
     }
     if graph.files.contains("export_presets.cfg") {
-        export_roots(&mut graph, &mut roots)?;
+        export_roots(&mut graph, &mut engine_roots)?;
     }
     for entry in &project.settings.entrypoints {
         if let Some(&path) = graph.files.get(entry.path.as_str())
             && godot_consumer(path)
         {
-            roots.insert(path);
+            engine_roots.insert(path);
         }
     }
-    roots.extend(
-        graph
-            .sources
-            .keys()
-            .copied()
-            .filter(|path| graph.is_test(path)),
-    );
-    let mut pending: VecDeque<_> = roots.into_iter().collect();
+    let test_roots: BTreeSet<&str> = graph
+        .sources
+        .keys()
+        .copied()
+        .filter(|path| graph.is_test(path))
+        .collect();
+    let mut pending: VecDeque<_> = engine_roots.iter().chain(&test_roots).copied().collect();
     while let Some(path) = pending.pop_front() {
         if !graph.reachable.insert(path) || !godot_consumer(path) {
             continue;
@@ -55,13 +59,7 @@ pub(crate) fn unused_assets(
     }
     let mut unused = BTreeSet::new();
     for &path in graph.files.difference(&graph.reachable) {
-        let owned = project
-            .settings
-            .source_roots
-            .iter()
-            .chain(&project.settings.plugin_roots)
-            .any(|root| inside(path, root));
-        if !owned || graph.excluded(path) || graph.classification(path) != Some(Kind::Asset) {
+        if !is_owned_non_excluded(&graph, path) || graph.classification(path) != Some(Kind::Asset) {
             continue;
         }
         let finding = graph.file_finding(path, Kind::Asset)?;
@@ -81,8 +79,7 @@ pub(crate) fn unused_assets(
         ));
         unused.insert(path.to_owned());
     }
-    let mut gaps: Vec<_> = graph
-        .gaps
+    let mut gaps: Vec<_> = std::mem::take(&mut graph.gaps)
         .into_iter()
         .map(|gap| AssetCoverageGap {
             path: gap.path,
@@ -92,7 +89,140 @@ pub(crate) fn unused_assets(
         .collect();
     gaps.sort();
     gaps.dedup();
+    if engine_roots.iter().copied().any(godot_consumer) {
+        check_unused_files(&mut graph, &engine_roots, &test_roots, diagnostics)?;
+    }
     Ok((unused, gaps))
+}
+
+fn is_owned_non_excluded(graph: &Graph<'_>, path: &str) -> bool {
+    let owned = graph
+        .project
+        .settings
+        .source_roots
+        .iter()
+        .chain(&graph.project.settings.plugin_roots)
+        .any(|root| inside(path, root));
+    owned && !graph.excluded(path)
+}
+
+fn check_unused_files<'a>(
+    graph: &mut Graph<'a>,
+    engine_roots: &BTreeSet<&'a str>,
+    test_roots: &BTreeSet<&'a str>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Outcome<()> {
+    let tier1_roots = collect_tier1_file_roots(graph, engine_roots)?;
+    let mut runtime_reachable = BTreeSet::new();
+    walk_file_consumers(
+        graph,
+        tier1_roots.into_iter().collect(),
+        &mut runtime_reachable,
+    )?;
+    let mut all_reachable = runtime_reachable.clone();
+    walk_file_consumers(
+        graph,
+        test_roots.iter().copied().collect(),
+        &mut all_reachable,
+    )?;
+    let files: Vec<&str> = graph.files.iter().copied().collect();
+    for path in files {
+        if runtime_reachable.contains(path) || !is_checked_production_file(graph, path) {
+            continue;
+        }
+        let finding = graph.file_finding(path, Kind::File)?;
+        let actual = if all_reachable.contains(path) {
+            "Only reachable from test or capture scripts"
+        } else {
+            "No reachable Godot consumer"
+        };
+        let mut fix = "Wire into a reachable runtime/entrypoint consumer, register an unused.keep reason, or remove retired dead code (verify no concurrent work owns this file)".to_owned();
+        if !finding.companions.is_empty() {
+            fix.push_str(&format!(" together with {}", finding.companions.join(", ")));
+        }
+        diagnostics.push(issue(
+            path,
+            1,
+            1,
+            "architecture/unused-file",
+            "<file>",
+            actual,
+            &fix,
+        ));
+    }
+    Ok(())
+}
+
+fn collect_tier1_file_roots<'a>(
+    graph: &Graph<'a>,
+    engine_roots: &BTreeSet<&'a str>,
+) -> Outcome<BTreeSet<&'a str>> {
+    let mut roots = engine_roots.clone();
+    for entry in &graph.project.settings.entrypoints {
+        graph.expand(&entry.path, &mut roots);
+    }
+    for entry in &graph.project.settings.unused.keep {
+        if entry.item.is_none() {
+            graph.expand(&entry.path, &mut roots);
+        }
+    }
+    let presets = graph
+        .files
+        .contains("export_presets.cfg")
+        .then(|| inputs::read(&graph.project.root, "export_presets.cfg"))
+        .transpose()?;
+    let presets = presets.as_deref().map_or_else(Vec::new, inputs::presets);
+    for &path in &graph.files {
+        if inputs::ancillary(path) {
+            continue;
+        }
+        if matches!(inputs::extension(path), "gdextension" | "csproj")
+            || (graph.classification(path) == Some(Kind::File)
+                && presets.iter().any(|preset| preset.includes(path)))
+        {
+            roots.insert(path);
+        }
+    }
+    Ok(roots)
+}
+
+fn walk_file_consumers<'a>(
+    graph: &mut Graph<'a>,
+    mut pending: VecDeque<&'a str>,
+    visited: &mut BTreeSet<&'a str>,
+) -> Outcome<()> {
+    while let Some(path) = pending.pop_front() {
+        if !visited.insert(path) {
+            continue;
+        }
+        let mut edges = BTreeSet::new();
+        let ext = inputs::extension(path);
+        if godot_consumer(path)
+            && let Some(&source) = graph.sources.get(path)
+        {
+            graph.source_edges(source, ext, &mut edges)?;
+        }
+        if matches!(ext, "gdshader" | "gdshaderinc" | "escn")
+            && (ext != "escn" || !graph.sources.contains_key(path))
+        {
+            graph.text_edges(path, ext, &mut edges)?;
+        }
+        if graph.files.contains(format!("{path}.import").as_str()) {
+            graph.import_edges(path, &mut edges)?;
+        }
+        pending.extend(edges);
+    }
+    Ok(())
+}
+
+fn is_checked_production_file(graph: &Graph<'_>, path: &str) -> bool {
+    is_owned_non_excluded(graph, path)
+        && graph.classification(path) == Some(Kind::File)
+        && !graph.is_test(path)
+        && !graph.sources.get(path).is_some_and(|source| source.testing)
+        && !path
+            .split('/')
+            .any(|part| matches!(part, "testing" | "test" | "tests"))
 }
 
 fn godot_consumer(path: &str) -> bool {

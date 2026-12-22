@@ -1,9 +1,6 @@
 use super::{FILE_KINDS, Gap};
 pub(super) use crate::features::parsing::helpers::resource_paths::{attribute, parent, strings};
-use crate::{
-    features::parsing::parsers::{io_call, path_arguments},
-    shared::models::Outcome,
-};
+use crate::shared::models::Outcome;
 use std::{collections::BTreeSet, fs, path::Path};
 
 pub(super) fn extension(path: &str) -> &str {
@@ -227,40 +224,85 @@ pub(super) fn file_gap(path: &str, line: usize, message: String) -> Gap {
     }
 }
 
-pub(super) fn script_io(
-    text: &str,
-    existing: Option<&tree_sitter::Tree>,
-) -> Outcome<Vec<(usize, String)>> {
-    if ![
-        "FileAccess.",
-        "Image.load_from_file",
-        "load_resource_pack",
-        "ResourceUID.",
-        "change_scene_to_file",
-    ]
-    .iter()
-    .any(|api| text.contains(api))
-    {
-        return Ok(Vec::new());
-    }
-    let owned;
-    let tree = match existing {
-        Some(tree) => tree,
-        None => {
-            owned = crate::features::architecture::helpers::script_tree(text)?;
-            &owned
-        }
+pub(crate) fn extract_unused_extra(
+    project: &crate::features::configuration::models::Project,
+    path: &str,
+    bytes: &[u8],
+) -> crate::features::cache::models::CachedUnusedExtra {
+    let mut extra = crate::features::cache::models::CachedUnusedExtra::default();
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return extra;
     };
-    let mut stack = vec![tree.root_node()];
-    let mut accesses = Vec::new();
-    while let Some(node) = stack.pop() {
-        let mut cursor = node.walk();
-        stack.extend(node.named_children(&mut cursor));
-        if let Some((_, argument)) = io_call(node, text, false) {
-            let targets = path_arguments(argument, node, text);
-            let line = node.start_position().row + 1;
-            accesses.extend(targets.into_iter().map(|target| (line, target)));
+    if path.ends_with(".import") {
+        for (line, section, _, value) in settings(text) {
+            if section != "params" {
+                continue;
+            }
+            extra.import_refs.extend(
+                strings(value)
+                    .filter(|val| val.starts_with("res://"))
+                    .map(|target| (line, target.to_owned())),
+            );
+        }
+        return extra;
+    }
+    let ext = extension(path);
+    match ext {
+        "gdshader" | "gdshaderinc" => {
+            for (line, directive) in text.lines().enumerate() {
+                if let Some(include) = directive
+                    .trim_start()
+                    .strip_prefix('#')
+                    .and_then(|line| line.trim_start().strip_prefix("include"))
+                    .and_then(|line| strings(line).next())
+                {
+                    extra.shader_includes.push((line + 1, include.to_owned()));
+                }
+            }
+        }
+        "json" | "gltf" => {
+            let manifest = project
+                .settings
+                .unused
+                .release_exclusion_files
+                .iter()
+                .any(|input| input == path);
+            extra.json_paths = Some(match json_paths(text, manifest) {
+                Ok(values) => Ok(values
+                    .into_iter()
+                    .filter(|val| is_candidate_path_string(val))
+                    .collect()),
+                Err(error) => Err((
+                    error.line(),
+                    format!("Could not parse .{ext} references: {error}"),
+                )),
+            });
+        }
+        _ => {
+            let configured = project
+                .settings
+                .unused
+                .reference_files
+                .iter()
+                .any(|input| input == path);
+            if tool_source(path) || configured {
+                let unique: BTreeSet<String> = text
+                    .lines()
+                    .filter(|line| !line.trim_start().starts_with(['#', ';']))
+                    .flat_map(strings)
+                    .filter(|val| is_candidate_path_string(val))
+                    .map(str::to_owned)
+                    .collect();
+                extra.text_strings = Some(unique.into_iter().collect());
+            }
         }
     }
-    Ok(accesses)
+    extra
+}
+
+fn is_candidate_path_string(val: &str) -> bool {
+    val.len() <= 512
+        && !val.starts_with("data:")
+        && !val.contains('\n')
+        && (val.contains('/') || val.contains('.'))
 }

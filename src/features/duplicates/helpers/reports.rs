@@ -5,31 +5,36 @@ use super::{
 use crate::{
     features::{
         architecture::helpers::corpus,
+        cache::{
+            helpers::policy::sha256_hex,
+            models::{CacheSession, CachedDuplicateMatch, CachedDuplicateSnapshot},
+        },
         configuration::{
             helpers::{inside, target_paths},
             models::{DuplicateSettings, Project},
         },
         duplicates::models::{
-            Category, DuplicateReport, Finding, Guidance, Occurrence, Position, Summary,
+            Category, DuplicateReport, Finding, Guidance, Match, Occurrence, Position, Summary,
             SuppressedFinding, WarningCounts,
         },
     },
     shared::models::{Corpus, Function, Outcome, Source, Token},
 };
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub fn analyze_duplicates(project: &Project, targets: &[String]) -> Outcome<DuplicateReport> {
     if !project.settings.duplicates.enabled {
         return Err("Duplicate detection is disabled".into());
     }
     let corpus = corpus(project)?;
-    analyze_duplicate_corpus(project, &corpus, targets)
+    analyze_duplicate_corpus(project, &corpus, targets, None)
 }
 
 pub(crate) fn analyze_duplicate_corpus(
     project: &Project,
     corpus: &Corpus,
     targets: &[String],
+    cache: Option<&mut CacheSession>,
 ) -> Outcome<DuplicateReport> {
     if corpus
         .sources
@@ -39,24 +44,29 @@ pub(crate) fn analyze_duplicate_corpus(
         return Err("Cannot analyze duplicates in malformed or unsupported GDScript".into());
     }
     let targets = target_paths(project, targets)?;
-    let units: Vec<_> = corpus
-        .sources
-        .iter()
-        .flat_map(|source| {
-            source
-                .functions
-                .iter()
-                .map(move |function| (source, function))
-        })
-        .collect();
+    let mut unit_lookup = HashMap::<(&str, usize), usize>::new();
+    let mut unit_coords = Vec::<(&str, usize)>::new();
+    let mut units = Vec::new();
+    for source in &corpus.sources {
+        for (fn_idx, function) in source.functions.iter().enumerate() {
+            let unit_idx = units.len();
+            unit_lookup.insert((source.path.as_str(), fn_idx), unit_idx);
+            unit_coords.push((source.path.as_str(), fn_idx));
+            units.push((source, function));
+        }
+    }
     let settings = &project.settings.duplicates;
-    let mut findings = Vec::new();
-    for candidate in candidates(
+    let raw_matches = resolve_matches(
+        project,
+        corpus,
         &units,
-        settings,
+        &unit_lookup,
+        &unit_coords,
         &targets,
-        &project.settings.duplicate_exceptions,
-    ) {
+        cache,
+    )?;
+    let mut findings = Vec::new();
+    for candidate in raw_matches {
         let (left, right) = (units[candidate.left], units[candidate.right]);
         let (left_tokens, right_tokens) = if candidate.kind == "similar" {
             (left.1.tokens.as_slice(), right.1.tokens.as_slice())
@@ -153,7 +163,11 @@ fn report(
 fn occurrence(unit: (&Source, &Function), tokens: &[Token]) -> Outcome<Occurrence> {
     let first = tokens.first().ok_or("Empty duplicate occurrence")?;
     let last = tokens.last().ok_or("Empty duplicate occurrence")?;
-    let before = &unit.0.text[..last.end];
+    let end_column = if let Some((_, tail)) = last.text.rsplit_once('\n') {
+        tail.chars().count() + 1
+    } else {
+        last.column + last.text.chars().count()
+    };
     Ok(Occurrence {
         category: Category::from_path(&unit.0.path),
         fingerprint: unit.1.fingerprint.clone(),
@@ -166,12 +180,158 @@ fn occurrence(unit: (&Source, &Function), tokens: &[Token]) -> Outcome<Occurrenc
         },
         end: Position {
             line: last.end_line,
-            column: before.rsplit('\n').next().unwrap_or("").chars().count() + 1,
+            column: end_column,
             offset: last.end,
         },
         tokens: tokens.len(),
         code_lines: code_lines(tokens),
     })
+}
+
+fn resolve_matches(
+    project: &Project,
+    corpus: &Corpus,
+    units: &[(&Source, &Function)],
+    unit_lookup: &HashMap<(&str, usize), usize>,
+    unit_coords: &[(&str, usize)],
+    targets: &[String],
+    cache: Option<&mut CacheSession>,
+) -> Outcome<Vec<Match>> {
+    let settings = &project.settings.duplicates;
+    let Some(session) = cache else {
+        return Ok(candidates(
+            units,
+            settings,
+            targets,
+            &project.settings.duplicate_exceptions,
+        ));
+    };
+    let settings_hash = sha256_hex(&serde_json::to_vec(settings)?);
+    let mut current_hashes = BTreeMap::new();
+    for source in corpus.sources.iter().filter(|s| s.path.ends_with(".gd")) {
+        if let Some(row) = session.files.get(&source.path) {
+            current_hashes.insert(source.path.clone(), row.sha256.clone());
+        } else {
+            return Ok(candidates(
+                units,
+                settings,
+                targets,
+                &project.settings.duplicate_exceptions,
+            ));
+        }
+    }
+    if let Some(snapshot) = session.duplicate_snapshot(&settings_hash) {
+        let changed: BTreeSet<String> = current_hashes
+            .iter()
+            .filter(|(path, sha)| snapshot.file_hashes.get(*path) != Some(*sha))
+            .map(|(path, _)| path.clone())
+            .collect();
+        if changed.is_empty() && snapshot.file_hashes.len() == current_hashes.len() {
+            return Ok(decode_snapshot_matches(&snapshot.matches, unit_lookup));
+        }
+        if targets.is_empty() && changed.len() * 2 < current_hashes.len() {
+            let mut combined = retain_unchanged_matches(&snapshot.matches, &changed, unit_lookup);
+            let changed_vec: Vec<String> = changed.into_iter().collect();
+            combined.extend(candidates(units, settings, &changed_vec, &[]));
+            save_duplicate_snapshot(
+                session,
+                settings_hash,
+                current_hashes,
+                &combined,
+                unit_coords,
+            );
+            return Ok(combined);
+        }
+    }
+    if !targets.is_empty() {
+        return Ok(candidates(
+            units,
+            settings,
+            targets,
+            &project.settings.duplicate_exceptions,
+        ));
+    }
+    let full = candidates(units, settings, &[], &[]);
+    save_duplicate_snapshot(session, settings_hash, current_hashes, &full, unit_coords);
+    Ok(full)
+}
+
+fn decode_snapshot_matches(
+    saved: &[CachedDuplicateMatch],
+    unit_lookup: &HashMap<(&str, usize), usize>,
+) -> Vec<Match> {
+    saved
+        .iter()
+        .filter_map(|item| to_runtime_match(item, unit_lookup))
+        .collect()
+}
+
+fn retain_unchanged_matches(
+    saved: &[CachedDuplicateMatch],
+    changed: &BTreeSet<String>,
+    unit_lookup: &HashMap<(&str, usize), usize>,
+) -> Vec<Match> {
+    saved
+        .iter()
+        .filter(|item| !changed.contains(&item.left_path) && !changed.contains(&item.right_path))
+        .filter_map(|item| to_runtime_match(item, unit_lookup))
+        .collect()
+}
+
+fn to_runtime_match(
+    item: &CachedDuplicateMatch,
+    unit_lookup: &HashMap<(&str, usize), usize>,
+) -> Option<Match> {
+    let &left = unit_lookup.get(&(item.left_path.as_str(), item.left_fn))?;
+    let &right = unit_lookup.get(&(item.right_path.as_str(), item.right_fn))?;
+    let kind = match item.kind.as_str() {
+        "exact" => "exact",
+        "renamed" => "renamed",
+        "similar" => "similar",
+        _ => return None,
+    };
+    Some(Match {
+        left,
+        right,
+        left_start: item.left_start,
+        right_start: item.right_start,
+        length: item.length,
+        kind,
+        similarity: item.similarity_bits.map(f64::from_bits),
+    })
+}
+
+fn save_duplicate_snapshot(
+    session: &mut CacheSession,
+    settings_hash: String,
+    file_hashes: BTreeMap<String, String>,
+    matches: &[Match],
+    unit_coords: &[(&str, usize)],
+) {
+    let encoded = matches
+        .iter()
+        .map(|found| {
+            let (left_path, left_fn) = unit_coords[found.left];
+            let (right_path, right_fn) = unit_coords[found.right];
+            CachedDuplicateMatch {
+                left_path: left_path.to_owned(),
+                left_fn,
+                right_path: right_path.to_owned(),
+                right_fn,
+                left_start: found.left_start,
+                right_start: found.right_start,
+                length: found.length,
+                kind: found.kind.to_owned(),
+                similarity_bits: found.similarity.map(f64::to_bits),
+            }
+        })
+        .collect();
+    let snapshot = CachedDuplicateSnapshot {
+        settings_hash: settings_hash.clone(),
+        file_hashes,
+        matches: encoded,
+    };
+    session.store_duplicate_snapshot(settings_hash, &snapshot);
 }
 
 fn selected(finding: &Finding, targets: &[String]) -> bool {

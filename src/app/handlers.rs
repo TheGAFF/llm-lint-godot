@@ -11,8 +11,9 @@ use super::{
 use crate::{
     features::{
         architecture::helpers::{
-            analyze_parsed_corpus, corpus, document_content::GitBaseline, parsed_corpus_for,
+            analyze_parsed_corpus, document_content::GitBaseline, parsed_corpus_cached,
         },
+        cache::models::CacheSession,
         configuration::{
             commands::sync_project,
             helpers::{discover_project, inside, target_paths},
@@ -22,7 +23,7 @@ use crate::{
         execution::{helpers::native_checks_with, models::OwnedNativeFinding},
         history::models::{Capture, RecordOptions, Stage},
     },
-    shared::models::Outcome,
+    shared::models::{Outcome, TargetScope},
 };
 
 pub fn handle_cli(args: Vec<String>) -> i32 {
@@ -122,7 +123,7 @@ fn analysis_command(command: &str, mut args: Vec<String>) -> Outcome<i32> {
             doc_baseline.as_mut(),
         );
     }
-    let Some(targets) = resolve_targets(&project, &args, &options.git_targets)? else {
+    let Some(target_scope) = resolve_targets(&project, &args, &options.git_targets)? else {
         timings.measure("configuration", || sync_project(&project, true))?;
         render_empty_changed(options.report.format)?;
         return Ok(0);
@@ -130,7 +131,7 @@ fn analysis_command(command: &str, mut args: Vec<String>) -> Outcome<i32> {
     run_analysis(
         command,
         &project,
-        &targets,
+        &target_scope,
         &options,
         &mut timings,
         doc_baseline.as_mut(),
@@ -140,7 +141,7 @@ fn analysis_command(command: &str, mut args: Vec<String>) -> Outcome<i32> {
 fn run_analysis(
     command: &str,
     project: &Project,
-    targets: &[String],
+    target_scope: &TargetScope,
     options: &AnalysisOptions,
     timings: &mut Timings,
     doc_baseline: Option<&mut GitBaseline>,
@@ -148,7 +149,7 @@ fn run_analysis(
     if matches!(command, "lint" | "check") {
         return check_project(
             project,
-            targets,
+            target_scope,
             command == "check",
             options,
             None,
@@ -162,10 +163,19 @@ fn run_analysis(
         if !project.settings.duplicates.enabled {
             return Err("Duplicate detection is disabled".into());
         }
-        let corpus = timings.measure("corpus", || corpus(project))?;
-        let report = timings.measure("duplicates", || {
-            analyze_duplicate_corpus(project, &corpus, targets)
+        let mut cache = CacheSession::open(project, options.no_cache, true);
+        let cache_opt = (!options.no_cache).then_some(&mut cache);
+        let (corpus, _) = timings.measure("corpus", || {
+            parsed_corpus_cached(project, cache_opt, false, true, false)
         })?;
+        let cache_opt = (!options.no_cache).then_some(&mut cache);
+        let report = timings.measure("duplicates", || {
+            analyze_duplicate_corpus(project, &corpus, &target_scope.paths, cache_opt)
+        })?;
+        if !options.no_cache {
+            timings.record_cache(&cache.stats);
+            cache.flush();
+        }
         if options.report.format == OutputFormat::Json {
             println!("{}", serde_json::to_string_pretty(&report)?);
         } else {
@@ -175,10 +185,27 @@ fn run_analysis(
         }
         return Ok(i32::from(report.summary.errors > 0));
     }
-    let (corpus, trees) = timings.measure("corpus", || parsed_corpus_for(project, false))?;
-    let report = timings.measure("architecture", || {
-        analyze_parsed_corpus(project, &corpus, &trees, targets, doc_baseline)
+    let mut cache = CacheSession::open(project, options.no_cache, false);
+    let allow_snap = doc_baseline.is_none();
+    let (corpus, trees) = timings.measure("corpus", || {
+        let cache_opt = (!options.no_cache).then_some(&mut cache);
+        parsed_corpus_cached(project, cache_opt, true, false, allow_snap)
     })?;
+    let report = timings.measure("architecture", || {
+        let cache_opt = (!options.no_cache).then_some(&mut cache);
+        analyze_parsed_corpus(
+            project,
+            &corpus,
+            &trees,
+            target_scope,
+            doc_baseline,
+            cache_opt,
+        )
+    })?;
+    if !options.no_cache {
+        timings.record_cache(&cache.stats);
+        cache.flush();
+    }
     if options.report.format == OutputFormat::Json {
         println!("{}", serde_json::to_string_pretty(&report)?);
     } else {
@@ -196,9 +223,10 @@ fn recorded_check(
     doc_baseline: Option<&mut GitBaseline>,
 ) -> Outcome<i32> {
     let mut capture = Capture::begin(project, record_options)?;
+    let empty_scope = TargetScope::default();
     let result = check_project(
         project,
-        &[],
+        &empty_scope,
         true,
         options,
         Some(&mut capture),
@@ -216,24 +244,37 @@ fn recorded_check(
 
 fn check_project(
     project: &Project,
-    targets: &[String],
+    target_scope: &TargetScope,
     formatting: bool,
     options: &AnalysisOptions,
     mut history: Option<&mut Capture>,
     timings: &mut Timings,
     doc_baseline: Option<&mut GitBaseline>,
 ) -> Outcome<CheckResult> {
+    let targets = &target_scope.paths;
     let output = &options.report;
     let native_override = options.native.as_ref();
     timings.measure("configuration", || sync_project(project, true))?;
     if let Some(capture) = history.as_deref_mut() {
         capture.stage = Stage::Architecture;
     }
+    let include_dups = project.settings.duplicates.enabled;
+    let mut cache = CacheSession::open(project, options.no_cache, include_dups);
+    let allow_snap = doc_baseline.is_none();
     let (corpus, trees) = timings.measure("corpus", || {
-        parsed_corpus_for(project, project.settings.duplicates.enabled)
+        let cache_opt = (!options.no_cache).then_some(&mut cache);
+        parsed_corpus_cached(project, cache_opt, true, include_dups, allow_snap)
     })?;
     let report = timings.measure("architecture", || {
-        analyze_parsed_corpus(project, &corpus, &trees, targets, doc_baseline)
+        let cache_opt = (!options.no_cache).then_some(&mut cache);
+        analyze_parsed_corpus(
+            project,
+            &corpus,
+            &trees,
+            target_scope,
+            doc_baseline,
+            cache_opt,
+        )
     })?;
     drop(trees);
     let mut status = i32::from(report.errors > 0);
@@ -254,11 +295,13 @@ fn check_project(
         .collect();
     let mut native_findings = Vec::new();
     let native_status = timings.measure("native", || {
+        let cache_opt = (!options.no_cache).then_some(&mut cache);
         native_checks_with(
             project,
             &files,
             formatting,
             native_override,
+            cache_opt,
             &mut |finding| {
                 if let Some(capture) = history.as_deref_mut() {
                     capture.native(finding);
@@ -268,12 +311,13 @@ fn check_project(
         )
     })?;
     status = status.max(native_status);
-    let duplicates = if project.settings.duplicates.enabled {
+    let duplicates = if include_dups {
         if let Some(capture) = history.as_deref_mut() {
             capture.stage = Stage::Duplicates;
         }
         let dup_report = timings.measure("duplicates", || {
-            analyze_duplicate_corpus(project, &corpus, targets)
+            let cache_opt = (!options.no_cache).then_some(&mut cache);
+            analyze_duplicate_corpus(project, &corpus, targets, cache_opt)
         })?;
         if let Some(capture) = history {
             capture.duplicates(&dup_report);
@@ -283,6 +327,26 @@ fn check_project(
     } else {
         None
     };
+    if !options.no_cache {
+        timings.record_cache(&cache.stats);
+        cache.flush();
+    }
+    finish_check_result(
+        status,
+        &report,
+        &native_findings,
+        duplicates.as_ref(),
+        output,
+    )
+}
+
+fn finish_check_result(
+    status: i32,
+    report: &crate::shared::models::ArchitectureReport,
+    native_findings: &[OwnedNativeFinding],
+    duplicates: Option<&crate::features::duplicates::models::DuplicateReport>,
+    output: &crate::app::models::ReportOptions,
+) -> Outcome<CheckResult> {
     if output.format == OutputFormat::Json {
         let native_json: Vec<serde_json::Value> = native_findings
             .iter()
@@ -299,9 +363,9 @@ fn check_project(
         });
     }
     let unified = unified_report(
-        Some(&report),
-        &native_findings,
-        duplicates.as_ref(),
+        Some(report),
+        native_findings,
+        duplicates,
         output.duplicate_warnings,
     );
     render_report(&unified, output)?;

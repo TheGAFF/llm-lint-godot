@@ -5,6 +5,7 @@ use super::{children, text};
 use crate::{
     features::{
         architecture::helpers::sources::ScriptTrees,
+        cache::models::{CachedConstEntry, CachedFileRow},
         configuration::{
             helpers::magic_literals::{
                 MAGIC_NUMBER, MAGIC_STRING, MagicNumberOptions, MagicStringOptions,
@@ -48,10 +49,21 @@ struct Checker<'a, 'b> {
     diagnostics: &'b mut Vec<Diagnostic>,
 }
 
+pub(crate) fn extract_magic_and_consts(
+    project: &Project,
+    source: &Source,
+    tree: &tree_sitter::Tree,
+) -> (Vec<Diagnostic>, Vec<CachedConstEntry>) {
+    let diags = check_source_tree(project, source, tree);
+    let consts = duplicates::extract_cached_consts(project, source, tree);
+    (diags, consts)
+}
+
 pub(super) fn check(
     project: &Project,
     corpus: &Corpus,
     trees: &ScriptTrees,
+    cached_files: Option<&std::collections::BTreeMap<String, CachedFileRow>>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Outcome<()> {
     let (per_source, duplicate_diags) = rayon::join(
@@ -60,12 +72,21 @@ pub(super) fn check(
                 .sources
                 .par_iter()
                 .filter(|source| source.path.ends_with(".gd"))
-                .map(|source| check_source(project, source, trees))
+                .map(|source| {
+                    if let Some(payload) = cached_files
+                        .and_then(|files| files.get(&source.path))
+                        .and_then(|row| row.summary.source.as_ref())
+                        .map(|(payload, _)| payload)
+                    {
+                        return Ok(payload.magic_diagnostics.clone());
+                    }
+                    check_source(project, source, trees)
+                })
                 .collect::<Outcome<Vec<_>>>()
         },
         || {
             let mut items = Vec::new();
-            duplicates::check(project, corpus, trees, &mut items);
+            duplicates::check(project, corpus, trees, cached_files, &mut items);
             items
         },
     );
@@ -81,6 +102,17 @@ fn check_source(
     source: &Source,
     trees: &ScriptTrees,
 ) -> Outcome<Vec<Diagnostic>> {
+    let tree = trees
+        .get(&source.path)
+        .ok_or("Missing GDScript syntax tree")?;
+    Ok(check_source_tree(project, source, tree))
+}
+
+fn check_source_tree(
+    project: &Project,
+    source: &Source,
+    tree: &tree_sitter::Tree,
+) -> Vec<Diagnostic> {
     let check_strings = rules::level(
         &project.settings.rules,
         &project.settings.overrides,
@@ -96,11 +128,8 @@ fn check_source(
         "error",
     ) != "off";
     if !check_strings && !check_numbers {
-        return Ok(Vec::new());
+        return Vec::new();
     }
-    let tree = trees
-        .get(&source.path)
-        .ok_or("Missing GDScript syntax tree")?;
     let mut diagnostics = Vec::new();
     let mut checker = Checker {
         source,
@@ -119,7 +148,7 @@ fn check_source(
         diagnostics: &mut diagnostics,
     };
     checker.visit_block(tree.root_node(), Context::default());
-    Ok(diagnostics)
+    diagnostics
 }
 
 impl Checker<'_, '_> {

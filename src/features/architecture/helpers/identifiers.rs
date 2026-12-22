@@ -2,9 +2,19 @@ mod literals;
 mod magic_literals;
 mod resources;
 mod visibility;
+pub(crate) use magic_literals::extract_magic_and_consts;
 pub(crate) use visibility::{audit_symbols, reference_symbols};
 
-use crate::shared::models::{Corpus, Diagnostic, Outcome, Source};
+use crate::{
+    features::cache::{
+        helpers::policy::compute_global_stub_sig,
+        models::{
+            CacheSession, CachedField, CachedIdentifierScript, CachedMethod,
+            CachedVisibilityEffect, EffectPatches,
+        },
+    },
+    shared::models::{Corpus, Diagnostic, Outcome, Source},
+};
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::{Node, Tree};
@@ -42,39 +52,179 @@ struct Scripts<'a> {
     engine: &'static BTreeMap<String, String>,
 }
 
+pub(crate) fn extract_identifier_script(source: &Source, root: Node<'_>) -> CachedIdentifierScript {
+    let script = metadata(source, root);
+    CachedIdentifierScript {
+        base: script.base,
+        fields: script
+            .fields
+            .into_iter()
+            .map(|(k, f)| {
+                (
+                    k,
+                    CachedField {
+                        ty: f.ty,
+                        value: f.value,
+                        exported: f.exported,
+                        line: f.line,
+                        column: f.column,
+                    },
+                )
+            })
+            .collect(),
+        methods: script
+            .methods
+            .into_iter()
+            .map(|(k, m)| {
+                (
+                    k,
+                    CachedMethod {
+                        parameters: m.parameters,
+                        output: m.output,
+                    },
+                )
+            })
+            .collect(),
+    }
+}
+
+fn script_from_cached(cached: &CachedIdentifierScript) -> Script {
+    Script {
+        base: cached.base.clone(),
+        fields: cached
+            .fields
+            .iter()
+            .map(|(k, f)| {
+                (
+                    k.clone(),
+                    Field {
+                        ty: f.ty.clone(),
+                        value: f.value.clone(),
+                        exported: f.exported,
+                        line: f.line,
+                        column: f.column,
+                    },
+                )
+            })
+            .collect(),
+        methods: cached
+            .methods
+            .iter()
+            .map(|(k, m)| {
+                (
+                    k.clone(),
+                    Method {
+                        parameters: m.parameters.clone(),
+                        output: m.output.clone(),
+                    },
+                )
+            })
+            .collect(),
+    }
+}
+
 pub(super) fn check(
     project: &crate::features::configuration::models::Project,
     corpus: &Corpus,
     trees: &super::sources::ScriptTrees,
+    cache: Option<&CacheSession>,
     diagnostics: &mut Vec<Diagnostic>,
-) -> Outcome<()> {
-    let ((resources_and_literals, magic), visibility_diags) = rayon::join(
+) -> Outcome<EffectPatches> {
+    let cached_files = cache.map(|session| &session.files);
+    let (stub_sig, vis_sig) = signatures_for_corpus(project, corpus, cache);
+    type VisibilityPatch = (String, String, String, CachedVisibilityEffect);
+    type VisibilityPassOutcome = Outcome<(Vec<Diagnostic>, Vec<VisibilityPatch>)>;
+    let ((resources_and_literals, magic), visibility_res) = rayon::join(
         || {
             rayon::join(
-                || check_resources_and_literals(corpus, trees),
+                || check_resources_and_literals(corpus, trees, cache, stub_sig.as_deref()),
                 || -> Outcome<Vec<Diagnostic>> {
                     let mut items = Vec::new();
-                    magic_literals::check(project, corpus, trees, &mut items)?;
+                    magic_literals::check(project, corpus, trees, cached_files, &mut items)?;
                     Ok(items)
                 },
             )
         },
-        || -> Outcome<Vec<Diagnostic>> {
+        || -> VisibilityPassOutcome {
             let mut items = Vec::new();
-            visibility::check(project, corpus, trees, &mut items)?;
-            Ok(items)
+            let patches = visibility::check(
+                project,
+                corpus,
+                trees,
+                cache,
+                vis_sig.as_deref(),
+                &mut items,
+            )?;
+            Ok((items, patches))
         },
     );
-    diagnostics.extend(resources_and_literals?);
+    let (res_diags, lit_patches) = resources_and_literals?;
+    let (vis_diags, vis_patches) = visibility_res?;
+    diagnostics.extend(res_diags);
     diagnostics.extend(magic?);
-    diagnostics.extend(visibility_diags?);
-    Ok(())
+    diagnostics.extend(vis_diags);
+    Ok(EffectPatches {
+        literals: lit_patches,
+        visibility: vis_patches,
+        accessibility: Vec::new(),
+    })
 }
+
+pub(super) fn signatures_for_corpus(
+    project: &crate::features::configuration::models::Project,
+    corpus: &Corpus,
+    cache: Option<&CacheSession>,
+) -> (Option<String>, Option<String>) {
+    let Some(cache) = cache else {
+        return (None, None);
+    };
+    let mut stubs = Vec::new();
+    for source in corpus
+        .sources
+        .iter()
+        .chain(&corpus.excluded_sources)
+        .filter(|s| s.path.ends_with(".gd"))
+    {
+        let Some(stub_hash) = cache
+            .files
+            .get(&source.path)
+            .and_then(|row| row.summary.source.as_ref())
+            .and_then(|(payload, _)| payload.stub_sha256.as_deref())
+        else {
+            return (None, None);
+        };
+        stubs.push((
+            source.path.as_str(),
+            source.class_name.as_deref(),
+            stub_hash,
+        ));
+    }
+    stubs.sort_by_key(|&(path, _, _)| path);
+    let autoloads: Vec<_> = corpus
+        .sources
+        .iter()
+        .chain(&corpus.excluded_sources)
+        .find(|s| s.path == "project.godot")
+        .into_iter()
+        .flat_map(|s| {
+            s.references
+                .iter()
+                .filter(|r| r.item.starts_with("autoload:"))
+                .map(|r| (r.item.as_str(), r.target.as_str()))
+        })
+        .collect();
+    let (stub_sig, vis_sig) = compute_global_stub_sig(project, &corpus.uids, autoloads, stubs);
+    (Some(stub_sig), Some(vis_sig))
+}
+
+type LiteralPatch = (String, String, String, Vec<Diagnostic>);
 
 fn check_resources_and_literals(
     corpus: &Corpus,
     trees: &super::sources::ScriptTrees,
-) -> Outcome<Vec<Diagnostic>> {
+    cache: Option<&CacheSession>,
+    literals_sig: Option<&str>,
+) -> Outcome<(Vec<Diagnostic>, Vec<LiteralPatch>)> {
     let engine = &super::roles::engine_classes()?.role_bases;
     let gd_sources: Vec<_> = corpus
         .sources
@@ -85,6 +235,13 @@ fn check_resources_and_literals(
     let parsed = gd_sources
         .par_iter()
         .map(|source| {
+            if let Some(cached) = cache
+                .and_then(|session| session.files.get(&source.path))
+                .and_then(|row| row.summary.source.as_ref())
+                .and_then(|(payload, _)| payload.identifier_script.as_ref())
+            {
+                return Ok((*source, script_from_cached(cached)));
+            }
             let tree = trees
                 .get(&source.path)
                 .ok_or("Missing GDScript syntax tree")?;
@@ -109,18 +266,48 @@ fn check_resources_and_literals(
         .par_iter()
         .filter(|source| source.path.ends_with(".gd"))
         .map(|source| {
+            let mut local = Vec::new();
+            resources::check_declaration(source, &scripts, &mut local);
+            if let (Some(session), Some(sig)) = (cache, literals_sig)
+                && let Some(file_row) = session.files.get(&source.path)
+                && let Some(effect) = session.script_effects.get(&source.path)
+                && effect.sha256 == file_row.sha256
+                && effect.literals_sig == sig
+            {
+                local.extend(effect.literals_diagnostics.clone());
+                return Ok((local, None));
+            }
             let tree = trees
                 .get(&source.path)
                 .ok_or("Missing GDScript syntax tree")?;
-            let mut local = Vec::new();
-            resources::check_declaration(source, &scripts, &mut local);
-            literals::check(source, tree, &scripts, &mut local);
-            Ok(local)
+            let mut lit_diags = Vec::new();
+            literals::check(source, tree, &scripts, &mut lit_diags);
+            let patch = if let (Some(session), Some(sig)) = (cache, literals_sig)
+                && let Some(file_row) = session.files.get(&source.path)
+            {
+                Some((
+                    source.path.clone(),
+                    file_row.sha256.clone(),
+                    sig.to_owned(),
+                    lit_diags.clone(),
+                ))
+            } else {
+                None
+            };
+            local.extend(lit_diags);
+            Ok((local, patch))
         })
         .collect::<Outcome<Vec<_>>>()?;
-    let mut diagnostics: Vec<_> = per_source.into_iter().flatten().collect();
+    let mut diagnostics = Vec::new();
+    let mut patches = Vec::new();
+    for (items, patch) in per_source {
+        diagnostics.extend(items);
+        if let Some(patch) = patch {
+            patches.push(patch);
+        }
+    }
     resources::check(corpus, &scripts, &mut diagnostics);
-    Ok(diagnostics)
+    Ok((diagnostics, patches))
 }
 
 pub(crate) fn tree(text: &str) -> Outcome<Tree> {

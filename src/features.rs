@@ -1,4 +1,5 @@
 pub mod architecture;
+pub(crate) mod cache;
 pub mod configuration;
 pub mod duplicates;
 pub mod execution;

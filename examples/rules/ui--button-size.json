@@ -1,0 +1,25 @@
+{
+  "rule": "ui/button-size",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[ui.buttons.size]\nmin_width = 48\nallowed_heights = [48, 56, 72]\n\n[rules]\n\"ui/button-size\" = \"error\"\n",
+      "src/features/ui/nodes/action_button_node.gd": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tcustom_minimum_size = Vector2(160, 56)\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[ui.buttons.size]\nmin_width = 48\nallowed_heights = [48, 56, 72]\n\n[rules]\n\"ui/button-size\" = \"error\"\n",
+      "src/features/ui/nodes/action_button_node.gd": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tcustom_minimum_size = Vector2(160, 32)\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/action_button_node.gd",
+    "line": 5
+  }
+}

@@ -285,7 +285,8 @@ impl<'a> Visit<'a, '_> {
             if let Some(name) = name {
                 scope.local_bindings.remove(self.raw(name));
                 let declared = self.declared_type(parameter).unwrap_or(Value::Unknown);
-                let origin = scope.method.map(|_| Origin(self.id, name.start_byte()));
+                let pos = name.start_position();
+                let origin = scope.method.map(|_| Origin(self.id, pos.row, pos.column));
                 scope
                     .locals
                     .insert(self.raw(name), declared.with_map_origin(origin));

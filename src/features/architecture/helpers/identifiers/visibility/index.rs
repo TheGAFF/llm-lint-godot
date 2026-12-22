@@ -454,15 +454,31 @@ impl<'a> Index<'a> {
                 .node
                 .child_by_field_name("return_type")
                 .map_or(Value::Unknown, |ty| {
-                    self.annotated(id, ty, Some(Origin(id, member.name.start_byte())))
-                        .unwrap_or_else(|| self.type_value(id, text(ty, source), depth))
+                    self.annotated(
+                        id,
+                        ty,
+                        Some(Origin(
+                            id,
+                            member.name.start_position().row,
+                            member.name.start_position().column,
+                        )),
+                    )
+                    .unwrap_or_else(|| self.type_value(id, text(ty, source), depth))
                 });
         }
         if let Some(ty) = member.node.child_by_field_name("type")
             && ty.kind() != "inferred_type"
         {
             return self
-                .annotated(id, ty, Some(Origin(id, member.name.start_byte())))
+                .annotated(
+                    id,
+                    ty,
+                    Some(Origin(
+                        id,
+                        member.name.start_position().row,
+                        member.name.start_position().column,
+                    )),
+                )
                 .unwrap_or_else(|| self.type_value(id, text(ty, source), depth));
         }
         if member.kind == Kind::Constant || member.node.child_by_field_name("type").is_some() {

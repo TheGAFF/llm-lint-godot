@@ -228,6 +228,10 @@ pub(crate) fn filters_validity(patterns: &[String]) -> Outcome<()> {
     Ok(())
 }
 
+pub(crate) fn is_custom_rule(id: &str) -> bool {
+    id.starts_with("architecture/") || id.starts_with("accessibility/") || id.starts_with("ui/")
+}
+
 pub(crate) fn suppression_guidance(id: &str, configurable: bool) -> &'static str {
     if id == "formatting/check" {
         return "Configure per-path via [[overrides]] in llm-lint.godot.toml (\"formatting/check\" = \"warn\" | \"off\").";
@@ -244,7 +248,15 @@ pub(crate) fn suppression_guidance(id: &str, configurable: bool) -> &'static str
     if id == "architecture/bundle-size" {
         return "Directory-scoped `[[bundles.exclusions]]` in llm-lint.godot.toml with path, rule, and technical reason.";
     }
-    if id.starts_with("architecture/") && configurable {
+    if matches!(
+        id,
+        "architecture/dependency-cycle"
+            | "architecture/dependency-stale"
+            | "architecture/feature-fan-out"
+    ) {
+        return "Configure per-feature thresholds via `[[overrides]]` or record an exact `[[exceptions]]` entry in llm-lint.godot.toml.";
+    }
+    if is_custom_rule(id) && configurable {
         return "Next-line `# llm-lint-ignore <rule>: <reason>` (or `; llm-lint-ignore ...` in .tscn/.tres), or an exact `[[exceptions]]` entry in llm-lint.godot.toml.";
     }
     "Not suppressible (input-integrity rule; fix the underlying condition)."
@@ -325,11 +337,14 @@ fn validate_options(
     }
     if super::contracts::validity(id, &value.options)?
         || super::magic_literals::validity(id, &value.options)?
+        || super::accessibility::validity(id, &value.options)?
+        || super::feature_contracts::validity(id, &value.options)?
+        || super::ui::validity(id, &value.options)?
     {
         return Ok(());
     }
     for (key, value) in &value.options {
-        if (scoped && !id.starts_with("architecture/"))
+        if (scoped && !is_custom_rule(id))
             || !definition.options.iter().any(|item| item == key)
             || !value.as_u64().is_some_and(|number| number > 0)
         {

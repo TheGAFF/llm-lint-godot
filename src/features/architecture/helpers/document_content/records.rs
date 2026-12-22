@@ -3,7 +3,7 @@ use crate::{
     features::configuration::models::Project,
     shared::{
         models::Outcome,
-        paths::{guarded_path, replace_file},
+        paths::{DOC_REVIEWS_DIRECTORY, guarded_path, replace_file},
     },
 };
 use std::{
@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub(crate) const DIRECTORY: &str = ".llm-lint/doc-reviews";
+pub(crate) const DIRECTORY: &str = DOC_REVIEWS_DIRECTORY;
 
 fn path(project: &Project, document: &str) -> Outcome<PathBuf> {
     guarded_path(

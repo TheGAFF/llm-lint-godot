@@ -7,6 +7,8 @@ use crate::{
     },
 };
 
+use std::collections::BTreeSet;
+
 pub fn check(
     project: &Project,
     corpus: &Corpus,
@@ -14,10 +16,16 @@ pub fn check(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Outcome<()> {
     for source in &corpus.sources {
-        if !source.text.contains("llm-lint-ignore") {
+        if source.lint_suppressions.is_empty() && !source.text.contains("llm-lint-ignore") {
             continue;
         }
-        for (index, body) in comments(source, trees)? {
+        let items = comments(source, trees)?;
+        let directive_lines: BTreeSet<usize> = items
+            .iter()
+            .filter(|(_, body)| body.starts_with("llm-lint-ignore"))
+            .map(|(index, _)| *index)
+            .collect();
+        for (index, body) in &items {
             let body = body.as_str();
             if !body.starts_with("llm-lint-ignore") {
                 continue;
@@ -41,8 +49,12 @@ pub fn check(
                 &source.path,
                 &definition.default,
             ) != "off";
+            let mut target_idx = index + 1;
+            while directive_lines.contains(&target_idx) {
+                target_idx += 1;
+            }
             let count = diagnostics.len();
-            remove(diagnostics, &source.path, rule, index + 2, enabled);
+            remove(diagnostics, &source.path, rule, target_idx + 1, enabled);
             if count == diagnostics.len() {
                 diagnostics.push(issue(
                     &source.path,
@@ -71,7 +83,7 @@ fn parse_directive(body: &str) -> Outcome<Option<(&str, &'static rules::RuleMeta
     };
     let valid = !reason.trim().is_empty()
         && !rule.contains([' ', ',', '*'])
-        && rule.starts_with("architecture/")
+        && rules::is_custom_rule(rule)
         && (definition.configurable
             || [super::bundles::PLACEMENT, super::bundles::COMPANION].contains(&rule));
     Ok(valid.then_some((rule, definition)))
@@ -87,10 +99,13 @@ fn comments(
     source: &crate::shared::models::Source,
     trees: &ScriptTrees,
 ) -> Outcome<Vec<(usize, String)>> {
+    if !source.lint_suppressions.is_empty() || source.text.is_empty() {
+        return Ok(source.lint_suppressions.clone());
+    }
     if source.path.ends_with(".gd") {
-        let tree = trees
-            .get(&source.path)
-            .ok_or("Missing GDScript syntax tree")?;
+        let Some(tree) = trees.get(&source.path) else {
+            return Ok(source.lint_suppressions.clone());
+        };
         return Ok(super::identifiers::comments(source, tree));
     }
     if !source.path.ends_with(".tres") && !source.path.ends_with(".tscn") {

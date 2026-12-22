@@ -8,7 +8,10 @@ mod review;
 mod sources;
 
 use crate::{
-    features::configuration::{models::Project, rules},
+    features::{
+        cache::models::CacheSession,
+        configuration::{models::Project, rules},
+    },
     shared::{
         helpers::issue,
         models::{Corpus, Diagnostic, Outcome, Source},
@@ -120,20 +123,85 @@ struct PreparedDocument<'a> {
     diagnostics: Vec<Diagnostic>,
 }
 
+pub(crate) fn normalized_doc_hash(bytes: &[u8], path: &str) -> String {
+    sources::hash_bytes(bytes, path)
+}
+
+pub(super) fn declarations_by_living_doc(corpus: &Corpus) -> BTreeMap<String, Vec<String>> {
+    corpus
+        .documents
+        .iter()
+        .filter_map(|source| {
+            let doc = Document::parse(source).filter(Document::living)?;
+            let paths = markdown::declarations(&doc)
+                .into_iter()
+                .map(|decl| decl.path)
+                .collect();
+            Some((source.path.clone(), paths))
+        })
+        .collect()
+}
+
+pub(super) fn matching_dependent_docs(
+    project: &Project,
+    doc_declarations: &BTreeMap<String, Vec<String>>,
+    doc_broken_targets: &[(String, String)],
+    targets: &[String],
+    deleted_paths: &BTreeSet<String>,
+) -> BTreeSet<String> {
+    let mut target_entries: Vec<_> = targets
+        .iter()
+        .map(|target| (target.as_str(), project.root.join(target).is_dir()))
+        .collect();
+    for deleted in deleted_paths {
+        target_entries.push((deleted.as_str(), false));
+    }
+    let mut dependents = BTreeSet::new();
+    for (doc_path, patterns) in doc_declarations {
+        if patterns.iter().any(|pattern| {
+            target_entries
+                .iter()
+                .any(|(target, is_dir)| sources::affected(pattern, target, *is_dir))
+        }) {
+            dependents.insert(doc_path.clone());
+        }
+    }
+    let lowered_targets: Vec<String> = targets.iter().map(|t| t.to_ascii_lowercase()).collect();
+    let lowered_deleted: BTreeSet<String> = deleted_paths
+        .iter()
+        .map(|d| d.to_ascii_lowercase())
+        .collect();
+    for (doc_path, broken_lower) in doc_broken_targets {
+        if lowered_targets
+            .iter()
+            .any(|target| crate::features::configuration::helpers::inside(broken_lower, target))
+            || lowered_deleted.contains(broken_lower)
+        {
+            dependents.insert(doc_path.clone());
+        }
+    }
+    dependents
+}
+
 pub(super) fn check<'a>(
     project: &'a Project,
     corpus: &'a Corpus,
     targets: &[String],
+    deleted_paths: &BTreeSet<String>,
+    cache: Option<&CacheSession>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Outcome<DocChecks<'a>> {
-    let targets: Vec<_> = targets
+    let mut target_entries: Vec<_> = targets
         .iter()
         .map(|target| (target.as_str(), project.root.join(target).is_dir()))
         .collect();
+    for deleted in deleted_paths {
+        target_entries.push((deleted.as_str(), false));
+    }
     let prepared: Vec<_> = corpus
         .documents
         .par_iter()
-        .filter_map(|source| prepare_document(project, corpus, source, &targets))
+        .filter_map(|source| prepare_document(project, corpus, source, &target_entries))
         .collect();
     let unique_paths: Vec<&str> = prepared
         .iter()
@@ -146,6 +214,12 @@ pub(super) fn check<'a>(
     let hashes: BTreeMap<String, String> = unique_paths
         .par_iter()
         .map(|path| {
+            if let Some(cached) = cache
+                .and_then(|session| session.files.get(*path))
+                .filter(|row| !row.doc_hash.is_empty())
+            {
+                return Ok(((*path).to_owned(), cached.doc_hash.clone()));
+            }
             let bytes = std::fs::read(project.root.join(path))?;
             Ok(((*path).to_owned(), sources::hash_bytes(&bytes, path)))
         })

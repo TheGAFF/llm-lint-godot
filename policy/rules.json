@@ -1,5 +1,54 @@
 [
   {
+    "id": "accessibility/focus-indicator",
+    "description": "Focusable controls and Themes must define visible, consistent focus StyleBox indicators matching configured border width and color policies.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "forbidEmptyFocus",
+      "requiredColor",
+      "minBorderWidth",
+      "allowedBorderWidths"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "accessibility/min-contrast",
+    "description": "UI text and interactive controls must meet the configured WCAG 2.1 contrast ratio against their background.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "minRatio",
+      "largeTextMinRatio",
+      "largeTextFontSize",
+      "checkDisabled",
+      "disabledMinRatio",
+      "defaultForeground",
+      "defaultBackground"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "accessibility/min-font-size",
+    "description": "UI font sizes must meet the configured minimum pixel size for readability.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "minSize"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "accessibility/min-touch-target",
+    "description": "Interactive UI controls must meet the configured minimum pixel touch target size.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "minSize"
+    ],
+    "configurable": true
+  },
+  {
     "id": "architecture/asset-collision",
     "description": "Suggested asset destinations must not overwrite existing files.",
     "default": "error",
@@ -92,9 +141,25 @@
     "configurable": true
   },
   {
+    "id": "architecture/dependency-cycle",
+    "description": "Feature dependencies must form an acyclic graph across both declared contracts and runtime references.",
+    "default": "off",
+    "source": "custom",
+    "options": [],
+    "configurable": true
+  },
+  {
     "id": "architecture/dependency-direction",
     "description": "shared -> shared; features -> shared/features; runtime cannot load testing/editor/tooling",
     "default": "error",
+    "source": "custom",
+    "options": [],
+    "configurable": true
+  },
+  {
+    "id": "architecture/dependency-stale",
+    "description": "Remove unused feature names from depends_on in <feature>.feature.toml.",
+    "default": "off",
     "source": "custom",
     "options": [],
     "configurable": true
@@ -234,9 +299,45 @@
     "configurable": true
   },
   {
+    "id": "architecture/feature-contract",
+    "description": "Feature manifests must live at <root>/features/<name>/<name>.feature.toml with valid depends_on features and existing narrow public paths or globs.",
+    "default": "error",
+    "source": "custom",
+    "options": [],
+    "configurable": false
+  },
+  {
+    "id": "architecture/feature-dependency",
+    "description": "Runtime cross-feature references must target a feature declared in depends_on inside <feature>.feature.toml.",
+    "default": "off",
+    "source": "custom",
+    "options": [],
+    "configurable": true
+  },
+  {
+    "id": "architecture/feature-fan-out",
+    "description": "Features must stay within configured direct outgoing feature, external file, and transitive fan-out limits.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "max",
+      "max_external_files",
+      "max_transitive"
+    ],
+    "configurable": true
+  },
+  {
     "id": "architecture/feature-layout",
     "description": "features/<owner>, shared, app or a registered plugin/tool owner",
     "default": "error",
+    "source": "custom",
+    "options": [],
+    "configurable": true
+  },
+  {
+    "id": "architecture/feature-private-access",
+    "description": "Cross-feature and app references into another feature must target files matched by its public contract.",
+    "default": "off",
     "source": "custom",
     "options": [],
     "configurable": true
@@ -415,6 +516,14 @@
     "id": "architecture/unused-asset",
     "description": "Remove imported assets with no reachable Godot consumer from authored roots.",
     "default": "error",
+    "source": "custom",
+    "options": [],
+    "configurable": true
+  },
+  {
+    "id": "architecture/unused-file",
+    "description": "Flag authored Godot scenes, scripts, resources, and shaders that are unreachable from runtime, plugin, or configured entrypoints.",
+    "default": "warn",
     "source": "custom",
     "options": [],
     "configurable": true
@@ -1004,5 +1113,255 @@
     "options": [],
     "configurable": true,
     "upstream": "https://github.com/atelico/gdstyle/tree/v0.8.0"
+  },
+  {
+    "id": "ui/badge-style",
+    "description": "Badge labels and badge panels must maintain uniform borders, bounded corner radii, single-line text, and configured reusable badge components.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "uniform_border",
+      "max_corner_radius",
+      "require_single_line",
+      "allowed_components"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "ui/button-color",
+    "description": "Button colors must satisfy configured OKLCH lightness, chroma or gamut fraction, shade delta, and palette cardinality policies.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "base_lightness",
+      "lightness_tolerance",
+      "chroma",
+      "gamut_fraction",
+      "shade_lightness_deltas",
+      "hue_group_tolerance_deg",
+      "neutral_max_chroma",
+      "max_base_colors",
+      "max_shades_per_color",
+      "base_colors"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "ui/button-margin",
+    "description": "Button expand margins, icon separations, and button container spacings must match configured rhythm tokens.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "allowed_expand_margins",
+      "allowed_icon_separations",
+      "allowed_container_separations",
+      "allowed_container_margins"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "ui/button-padding",
+    "description": "Button StyleBox content margins must match configured padding presets or bounds.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "allowed",
+      "min_x",
+      "max_x",
+      "min_y",
+      "max_y",
+      "allow_zero"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "ui/button-reusable",
+    "description": "Buttons must be instantiated via reusable button components, scenes, or configured factories rather than inline Button.new() or style overrides.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "component_paths",
+      "theme_owner_paths",
+      "allow_button_subclass_files",
+      "allow_button_root_scenes",
+      "allowed_factories",
+      "forbid_inline_stylebox_override"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "ui/button-size",
+    "description": "Button custom minimum width and height must match configured touch target bounds, discrete scales, and pixel grid steps.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "min_width",
+      "max_width",
+      "allowed_widths",
+      "min_height",
+      "max_height",
+      "allowed_heights",
+      "step"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "ui/button-type",
+    "description": "Button StyleBox shapes, custom button types, border uniformity, border widths, and corner radii must match configured standards.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "allowed_types",
+      "uniform_border",
+      "allowed_border_widths",
+      "max_corner_radius",
+      "pill_radius_threshold",
+      "custom_types"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "ui/color-palette",
+    "description": "UI colors must belong to the configured UI elements colors list or approved button palette colors and shades.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "elements",
+      "ui_paths",
+      "ignore_paths"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "ui/control-containment",
+    "description": "Layout containers and labels mounted inside BaseButtons must synchronize custom_minimum_size via minimum_size_changed or use whitelisted auto-sizing card button components, and draw callbacks must not synchronously mutate layout or theme overrides.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "forbid_unsized_button_children",
+      "require_minimum_size_sync",
+      "forbid_pre_mount_size_snapshot",
+      "forbid_layout_mutation_in_draw",
+      "allowed_card_components"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "ui/font-scale",
+    "description": "UI font sizes must belong to the configured discrete typography scale or meet the display hero minimum size.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "allowed_sizes",
+      "hero_min_size"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "ui/input-style",
+    "description": "Text input controls (LineEdit, TextEdit, SpinBox) must follow configured height, border, corner radius, focus style, caret color, and reusable component policies.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "min_height",
+      "max_height",
+      "height_step",
+      "uniform_border",
+      "max_corner_radius",
+      "require_focus_style",
+      "forbid_empty_focus",
+      "require_caret_color",
+      "allowed_components",
+      "required_child_helpers"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "ui/panel-style",
+    "description": "Panel and PanelContainer StyleBoxes must maintain uniform borders, allowed border widths, bounded corner radii, and configured corner details, paddings, and shadows.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "uniform_border",
+      "allowed_border_widths",
+      "max_corner_radius",
+      "pill_radius_threshold",
+      "allowed_corner_details",
+      "allowed_paddings",
+      "allowed_shadow_sizes",
+      "forbid_inline_stylebox_override",
+      "allowed_helpers"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "ui/progress-style",
+    "description": "ProgressBar and TextureProgressBar controls must follow configured heights, uniform borders, bounded corner radii, and reusable component policies.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "allowed_heights",
+      "uniform_border",
+      "max_corner_radius",
+      "allowed_components"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "ui/scrollbar-style",
+    "description": "ScrollBars and ScrollContainers must follow configured thickness bounds, corner radii, centralized theme overrides, and follow_focus navigation requirements.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "min_thickness",
+      "max_thickness",
+      "max_corner_radius",
+      "forbid_inline_scrollbar_override",
+      "require_follow_focus",
+      "allowed_theme_files"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "ui/separator-style",
+    "description": "Dividers must use styled HSeparator/VSeparator controls with allowed thicknesses rather than unstyled separators or ColorRect hairlines.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "allowed_thicknesses",
+      "forbid_unstyled_separator",
+      "forbid_color_rect_hairline",
+      "hairline_max_thickness",
+      "allowed_components"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "ui/slider-style",
+    "description": "Slider controls (HSlider, VSlider) must follow configured height, track height, corner radius, focus style, and reusable component policies.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "min_height",
+      "max_height",
+      "height_step",
+      "allowed_track_heights",
+      "max_corner_radius",
+      "require_focus_style",
+      "allowed_components",
+      "required_child_helpers"
+    ],
+    "configurable": true
+  },
+  {
+    "id": "ui/toggle-reusable",
+    "description": "Toggle switches, checkboxes, and tab controls must use configured reusable components instead of raw CheckButton, CheckBox, or TabBar instances.",
+    "default": "off",
+    "source": "custom",
+    "options": [
+      "forbid_raw_check_controls",
+      "allowed_components"
+    ],
+    "configurable": true
   }
 ]

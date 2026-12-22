@@ -1,0 +1,25 @@
+{
+  "rule": "accessibility/min-contrast",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules.\"accessibility/min-contrast\"]\nlevel = \"error\"\noptions = { minRatio = 4.5 }\n",
+      "src/features/ui/nodes/action_card_node.gd": "class_name ActionCardNode\nextends Control\n\nfunc _ready() -> void:\n\tvar button := Button.new()\n\tvar normal := StyleBoxFlat.new()\n\tnormal.bg_color = Color(\"#dfba3b\")\n\tbutton.add_theme_stylebox_override(\"normal\", normal)\n\tbutton.add_theme_color_override(\"font_color\", Color(\"#162039\"))\n\tadd_child(button)\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules.\"accessibility/min-contrast\"]\nlevel = \"error\"\noptions = { minRatio = 4.5 }\n",
+      "src/features/ui/nodes/action_card_node.gd": "class_name ActionCardNode\nextends Control\n\nfunc _ready() -> void:\n\tvar button := Button.new()\n\tvar normal := StyleBoxFlat.new()\n\tnormal.bg_color = Color(\"#dfba3b\")\n\tbutton.add_theme_stylebox_override(\"normal\", normal)\n\tbutton.add_theme_color_override(\"font_color\", Color(\"#fffdf2\"))\n\tadd_child(button)\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/action_card_node.gd",
+    "line": 9
+  }
+}

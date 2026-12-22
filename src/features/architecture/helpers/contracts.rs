@@ -1,7 +1,12 @@
 use crate::{
-    features::configuration::{
-        helpers::contracts::{Options, matches_output, missing_companions, options, output_name},
-        models::Project,
+    features::{
+        cache::models::{CachedContractScript, CachedFileRow, CachedMapper},
+        configuration::{
+            helpers::contracts::{
+                Options, matches_output, missing_companions, options, output_name,
+            },
+            models::Project,
+        },
     },
     shared::{
         helpers::issue,
@@ -11,6 +16,46 @@ use crate::{
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
+
+pub(crate) fn extract_contract_script(root: Node<'_>, text: &str) -> CachedContractScript {
+    let mut script = Script::default();
+    inspect(root, text, "", &mut script);
+    CachedContractScript {
+        classes: script.classes,
+        aliases: script.aliases,
+        functions: script
+            .functions
+            .into_iter()
+            .map(|mapper| CachedMapper {
+                name: mapper.name,
+                scope: mapper.scope,
+                output: mapper.output,
+                line: mapper.line,
+                column: mapper.column,
+                annotated: mapper.annotated,
+            })
+            .collect(),
+    }
+}
+
+fn script_from_cached(cached: &CachedContractScript) -> Script {
+    Script {
+        classes: cached.classes.clone(),
+        aliases: cached.aliases.clone(),
+        functions: cached
+            .functions
+            .iter()
+            .map(|mapper| Mapper {
+                name: mapper.name.clone(),
+                scope: mapper.scope.clone(),
+                output: mapper.output.clone(),
+                line: mapper.line,
+                column: mapper.column,
+                annotated: mapper.annotated,
+            })
+            .collect(),
+    }
+}
 
 #[derive(Default)]
 struct Script {
@@ -266,6 +311,7 @@ pub(super) fn check_contracts(
     project: &Project,
     corpus: &Corpus,
     trees: &super::sources::ScriptTrees,
+    cached_files: Option<&BTreeMap<String, CachedFileRow>>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Outcome<()> {
     let gd_sources: Vec<_> = corpus
@@ -277,6 +323,17 @@ pub(super) fn check_contracts(
     let parsed = gd_sources
         .par_iter()
         .map(|source| {
+            if let Some(cached) = cached_files
+                .and_then(|files| files.get(&source.path))
+                .and_then(|row| row.summary.source.as_ref())
+                .and_then(|(payload, _)| payload.contracts.as_ref())
+            {
+                return Ok((
+                    source.path.as_str(),
+                    script_from_cached(cached),
+                    source.class_name.as_deref(),
+                ));
+            }
             let tree = trees
                 .get(&source.path)
                 .ok_or("Missing GDScript syntax tree")?;

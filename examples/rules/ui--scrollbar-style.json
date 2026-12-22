@@ -1,0 +1,25 @@
+{
+  "rule": "ui/scrollbar-style",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/scrollbar-style\" = \"error\"\n",
+      "src/features/ui/nodes/scroll_demo_node.gd": "class_name ScrollDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar scroll := ScrollContainer.new()\n\tscroll.follow_focus = true\n\tadd_child(scroll)\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/scrollbar-style\" = \"error\"\n",
+      "src/features/ui/nodes/scroll_demo_node.gd": "class_name ScrollDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar scroll := ScrollContainer.new()\n\tadd_child(scroll)\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/scroll_demo_node.gd",
+    "line": 5
+  }
+}

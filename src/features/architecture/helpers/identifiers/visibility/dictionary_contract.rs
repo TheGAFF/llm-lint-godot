@@ -11,7 +11,7 @@ pub(super) const RULE: &str = "architecture/dictionary-contract";
 const EXPECTED: &str = "Use a named model for fixed fields or a Dictionary with concrete key and value types for lookups";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct Origin(pub(super) ClassId, pub(super) usize);
+pub(super) struct Origin(pub(super) ClassId, pub(super) usize, pub(super) usize);
 
 impl Value {
     pub(super) fn shape(self) -> Shape {
@@ -155,10 +155,11 @@ impl Check<'_, '_> {
             Shape::UntypedDictionary => "Dictionary without concrete key and value types",
             Shape::DictionaryArray => "Collection of untyped dictionaries or dictionary records",
             Shape::TypedDictionary
-                if self
-                    .evidence
-                    .record_maps
-                    .contains(&Origin(self.id, name.start_byte())) =>
+                if self.evidence.record_maps.contains(&Origin(
+                    self.id,
+                    name.start_position().row,
+                    name.start_position().column,
+                )) =>
             {
                 "Typed dictionary used as a record through property access"
             }

@@ -4,6 +4,173 @@ Generated from the rule catalog and executable examples. After changing either s
 
 Custom and individually selected native rules have passing/failing fixtures. Rules inherited from pinned upstream groups retain upstream coverage and local group integration tests.
 
+## accessibility/focus-indicator
+
+Focusable controls and Themes must define visible, consistent focus StyleBox indicators matching configured border width and color policies.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `forbidEmptyFocus`, `requiredColor`, `minBorderWidth`, `allowedBorderWidths`.
+
+[Complete executable fixture](../examples/rules/accessibility--focus-indicator.json).
+
+### Passing
+
+`src/features/ui/nodes/focus_demo_node.gd`
+
+```gdscript
+class_name FocusDemoNode
+extends Control
+
+func _ready() -> void:
+	var edit := LineEdit.new()
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.set_border_width_all(4)
+	focus.border_color = Color("#0088ff")
+	edit.add_theme_stylebox_override("focus", focus)
+	add_child(edit)
+```
+
+### Failing
+
+`src/features/ui/nodes/focus_demo_node.gd`
+
+```gdscript
+class_name FocusDemoNode
+extends Control
+
+func _ready() -> void:
+	var edit := LineEdit.new()
+	var focus := StyleBoxEmpty.new()
+	edit.add_theme_stylebox_override("focus", focus)
+	add_child(edit)
+```
+
+## accessibility/min-contrast
+
+UI text and interactive controls must meet the configured WCAG 2.1 contrast ratio against their background.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `minRatio`, `largeTextMinRatio`, `largeTextFontSize`, `checkDisabled`, `disabledMinRatio`, `defaultForeground`, `defaultBackground`.
+
+[Complete executable fixture](../examples/rules/accessibility--min-contrast.json).
+
+### Passing
+
+`src/features/ui/nodes/action_card_node.gd`
+
+```gdscript
+class_name ActionCardNode
+extends Control
+
+func _ready() -> void:
+	var button := Button.new()
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color("#dfba3b")
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_color_override("font_color", Color("#162039"))
+	add_child(button)
+```
+
+### Failing
+
+`src/features/ui/nodes/action_card_node.gd`
+
+```gdscript
+class_name ActionCardNode
+extends Control
+
+func _ready() -> void:
+	var button := Button.new()
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color("#dfba3b")
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_color_override("font_color", Color("#fffdf2"))
+	add_child(button)
+```
+
+## accessibility/min-font-size
+
+UI font sizes must meet the configured minimum pixel size for readability.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `minSize`.
+
+[Complete executable fixture](../examples/rules/accessibility--min-font-size.json).
+
+### Passing
+
+`src/features/ui/nodes/dialog_card_node.gd`
+
+```gdscript
+class_name DialogCardNode
+extends Control
+
+const _BODY_FONT_SIZE: int = 24
+
+func _ready() -> void:
+	var caption := Label.new()
+	caption.add_theme_font_size_override("font_size", _BODY_FONT_SIZE)
+	add_child(caption)
+```
+
+### Failing
+
+`src/features/ui/nodes/dialog_card_node.gd`
+
+```gdscript
+class_name DialogCardNode
+extends Control
+
+const _BODY_FONT_SIZE: int = 16
+
+func _ready() -> void:
+	var caption := Label.new()
+	caption.add_theme_font_size_override("font_size", _BODY_FONT_SIZE)
+	add_child(caption)
+```
+
+## accessibility/min-touch-target
+
+Interactive UI controls must meet the configured minimum pixel touch target size.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `minSize`.
+
+[Complete executable fixture](../examples/rules/accessibility--min-touch-target.json).
+
+### Passing
+
+`src/features/ui/nodes/touch_demo_node.gd`
+
+```gdscript
+class_name TouchDemoNode
+extends Control
+
+func _ready() -> void:
+	var slider := HSlider.new()
+	slider.custom_minimum_size = Vector2(200, 48)
+	add_child(slider)
+```
+
+### Failing
+
+`src/features/ui/nodes/touch_demo_node.gd`
+
+```gdscript
+class_name TouchDemoNode
+extends Control
+
+func _ready() -> void:
+	var slider := HSlider.new()
+	slider.custom_minimum_size = Vector2(200, 32)
+	add_child(slider)
+```
+
 ## architecture/asset-collision
 
 Suggested asset destinations must not overwrite existing files.
@@ -307,6 +474,36 @@ static func map_user_dto() -> UserDto:
 	return UserDto.new()
 ```
 
+## architecture/dependency-cycle
+
+Feature dependencies must form an acyclic graph across both declared contracts and runtime references.
+
+Default: **off**. Levels: off, warn, error.
+
+[Complete executable fixture](../examples/rules/architecture--dependency-cycle.json).
+
+### Passing
+
+`src/features/combat/combat.feature.toml`
+
+```text
+depends_on = ["inventory"]
+public = [
+	"services/combat_service.gd",
+]
+```
+
+### Failing
+
+`src/features/combat/combat.feature.toml`
+
+```text
+depends_on = ["inventory"]
+public = [
+	"services/combat_service.gd",
+]
+```
+
 ## architecture/dependency-direction
 
 shared -> shared; features -> shared/features; runtime cannot load testing/editor/tooling
@@ -332,6 +529,38 @@ extends RefCounted
 ```gdscript
 extends RefCounted
 const TEST = preload("res://src/features/run/testing/fixture.gd")
+```
+
+## architecture/dependency-stale
+
+Remove unused feature names from depends_on in <feature>.feature.toml.
+
+Default: **off**. Levels: off, warn, error.
+
+[Complete executable fixture](../examples/rules/architecture--dependency-stale.json).
+
+### Passing
+
+`src/features/combat/combat.feature.toml`
+
+```text
+depends_on = ["inventory"]
+public = [
+	"services/combat_service.gd",
+]
+```
+
+### Failing
+
+`src/features/combat/combat.feature.toml`
+
+```text
+depends_on = [
+	"inventory",
+]
+public = [
+	"services/combat_service.gd",
+]
 ```
 
 ## architecture/dictionary-contract
@@ -1168,6 +1397,100 @@ extends RefCounted
 extends RefCounted
 ```
 
+## architecture/feature-contract
+
+Feature manifests must live at <root>/features/<name>/<name>.feature.toml with valid depends_on features and existing narrow public paths or globs.
+
+Default: **error**. Input integrity: always an error.
+
+[Complete executable fixture](../examples/rules/architecture--feature-contract.json).
+
+### Passing
+
+`src/features/combat/combat.feature.toml`
+
+```text
+depends_on = ["inventory"]
+public = [
+	"services/combat_service.gd",
+]
+```
+
+### Failing
+
+`src/features/combat/combat.feature.toml`
+
+```text
+depends_on = ["missing_feature"]
+public = [
+	"services/**",
+]
+```
+
+## architecture/feature-dependency
+
+Runtime cross-feature references must target a feature declared in depends_on inside <feature>.feature.toml.
+
+Default: **off**. Levels: off, warn, error.
+
+[Complete executable fixture](../examples/rules/architecture--feature-dependency.json).
+
+### Passing
+
+`src/features/combat/services/combat_service.gd`
+
+```gdscript
+class_name CombatService
+extends RefCounted
+
+static func count_slots() -> int:
+	return InventoryService.max_slots()
+```
+
+### Failing
+
+`src/features/combat/services/combat_service.gd`
+
+```gdscript
+class_name CombatService
+extends RefCounted
+
+static func count_slots() -> int:
+	return InventoryService.max_slots()
+```
+
+## architecture/feature-fan-out
+
+Features must stay within configured direct outgoing feature, external file, and transitive fan-out limits.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `max`, `max_external_files`, `max_transitive`.
+
+[Complete executable fixture](../examples/rules/architecture--feature-fan-out.json).
+
+### Passing
+
+`src/features/combat/combat.feature.toml`
+
+```text
+depends_on = ["inventory"]
+public = [
+	"services/combat_service.gd",
+]
+```
+
+### Failing
+
+`src/features/combat/combat.feature.toml`
+
+```text
+depends_on = ["inventory", "loot"]
+public = [
+	"services/combat_service.gd",
+]
+```
+
 ## architecture/feature-layout
 
 features/<owner>, shared, app or a registered plugin/tool owner
@@ -1192,6 +1515,38 @@ extends RefCounted
 
 ```gdscript
 extends Node
+```
+
+## architecture/feature-private-access
+
+Cross-feature and app references into another feature must target files matched by its public contract.
+
+Default: **off**. Levels: off, warn, error.
+
+[Complete executable fixture](../examples/rules/architecture--feature-private-access.json).
+
+### Passing
+
+`src/features/combat/services/combat_service.gd`
+
+```gdscript
+class_name CombatService
+extends RefCounted
+
+static func count_slots() -> int:
+	return InventoryService.max_slots()
+```
+
+### Failing
+
+`src/features/combat/services/combat_service.gd`
+
+```gdscript
+class_name CombatService
+extends RefCounted
+
+static func count_slots() -> int:
+	return InventoryCacheHelpers.raw_slot_limit()
 ```
 
 ## architecture/file-name
@@ -1821,6 +2176,38 @@ texture
 
 ```text
 texture
+```
+
+## architecture/unused-file
+
+Flag authored Godot scenes, scripts, resources, and shaders that are unreachable from runtime, plugin, or configured entrypoints.
+
+Default: **warn**. Levels: off, warn, error.
+
+[Complete executable fixture](../examples/rules/architecture--unused-file.json).
+
+### Passing
+
+`src/features/combat/services/damage_service.gd`
+
+```gdscript
+class_name DamageService
+extends RefCounted
+
+static func apply_hit() -> int:
+	return 1
+```
+
+### Failing
+
+`src/features/combat/services/damage_service.gd`
+
+```gdscript
+class_name DamageService
+extends RefCounted
+
+static func apply_hit() -> int:
+	return 1
 ```
 
 ## architecture/utility-state
@@ -2581,3 +2968,662 @@ Reserved words (namespace, trait, yield, ...) can't be used as names
 Default: **error**. Levels: off, warn, error.
 
 [Upstream rule reference](https://github.com/atelico/gdstyle/tree/v0.8.0).
+
+## ui/badge-style
+
+Badge labels and badge panels must maintain uniform borders, bounded corner radii, single-line text, and configured reusable badge components.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `uniform_border`, `max_corner_radius`, `require_single_line`, `allowed_components`.
+
+[Complete executable fixture](../examples/rules/ui--badge-style.json).
+
+### Passing
+
+`src/features/ui/nodes/badge_demo_node.gd`
+
+```gdscript
+class_name BadgeDemoNode
+extends Control
+
+func _ready() -> void:
+	var badge := Label.new()
+	var sb := StyleBoxFlat.new()
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	badge.add_theme_stylebox_override("normal", sb)
+	add_child(badge)
+```
+
+### Failing
+
+`src/features/ui/nodes/badge_demo_node.gd`
+
+```gdscript
+class_name BadgeDemoNode
+extends Control
+
+func _ready() -> void:
+	var badge := Label.new()
+	var sb := StyleBoxFlat.new()
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(24)
+	badge.add_theme_stylebox_override("normal", sb)
+	add_child(badge)
+```
+
+## ui/button-color
+
+Button colors must satisfy configured OKLCH lightness, chroma or gamut fraction, shade delta, and palette cardinality policies.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `base_lightness`, `lightness_tolerance`, `chroma`, `gamut_fraction`, `shade_lightness_deltas`, `hue_group_tolerance_deg`, `neutral_max_chroma`, `max_base_colors`, `max_shades_per_color`, `base_colors`.
+
+[Complete executable fixture](../examples/rules/ui--button-color.json).
+
+### Passing
+
+`src/features/ui/nodes/action_button_node.gd`
+
+```gdscript
+class_name ActionButtonNode
+extends Button
+
+func _ready() -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#52e7aa")
+	add_theme_stylebox_override("normal", sb)
+```
+
+### Failing
+
+`src/features/ui/nodes/action_button_node.gd`
+
+```gdscript
+class_name ActionButtonNode
+extends Button
+
+func _ready() -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("#ff00ff")
+	add_theme_stylebox_override("normal", sb)
+```
+
+## ui/button-margin
+
+Button expand margins, icon separations, and button container spacings must match configured rhythm tokens.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `allowed_expand_margins`, `allowed_icon_separations`, `allowed_container_separations`, `allowed_container_margins`.
+
+[Complete executable fixture](../examples/rules/ui--button-margin.json).
+
+### Passing
+
+`src/features/ui/nodes/action_button_node.gd`
+
+```gdscript
+class_name ActionButtonNode
+extends Button
+
+func _ready() -> void:
+	add_theme_constant_override("h_separation", 8)
+```
+
+### Failing
+
+`src/features/ui/nodes/action_button_node.gd`
+
+```gdscript
+class_name ActionButtonNode
+extends Button
+
+func _ready() -> void:
+	add_theme_constant_override("h_separation", 5)
+```
+
+## ui/button-padding
+
+Button StyleBox content margins must match configured padding presets or bounds.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `allowed`, `min_x`, `max_x`, `min_y`, `max_y`, `allow_zero`.
+
+[Complete executable fixture](../examples/rules/ui--button-padding.json).
+
+### Passing
+
+`src/features/ui/nodes/action_button_node.gd`
+
+```gdscript
+class_name ActionButtonNode
+extends Button
+
+func _ready() -> void:
+	var sb := StyleBoxFlat.new()
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
+	sb.content_margin_top = 10
+	sb.content_margin_bottom = 10
+	add_theme_stylebox_override("normal", sb)
+```
+
+### Failing
+
+`src/features/ui/nodes/action_button_node.gd`
+
+```gdscript
+class_name ActionButtonNode
+extends Button
+
+func _ready() -> void:
+	var sb := StyleBoxFlat.new()
+	sb.content_margin_left = 4
+	sb.content_margin_right = 4
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 2
+	add_theme_stylebox_override("normal", sb)
+```
+
+## ui/button-reusable
+
+Buttons must be instantiated via reusable button components, scenes, or configured factories rather than inline Button.new() or style overrides.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `component_paths`, `theme_owner_paths`, `allow_button_subclass_files`, `allow_button_root_scenes`, `allowed_factories`, `forbid_inline_stylebox_override`.
+
+[Complete executable fixture](../examples/rules/ui--button-reusable.json).
+
+### Passing
+
+`src/features/ui/nodes/menu_panel_node.gd`
+
+```gdscript
+class_name MenuPanelNode
+extends Control
+
+func _ready() -> void:
+	var play := PrimaryButtonNode.new()
+	add_child(play)
+```
+
+### Failing
+
+`src/features/ui/nodes/menu_panel_node.gd`
+
+```gdscript
+class_name MenuPanelNode
+extends Control
+
+func _ready() -> void:
+	var play := Button.new()
+	add_child(play)
+```
+
+## ui/button-size
+
+Button custom minimum width and height must match configured touch target bounds, discrete scales, and pixel grid steps.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `min_width`, `max_width`, `allowed_widths`, `min_height`, `max_height`, `allowed_heights`, `step`.
+
+[Complete executable fixture](../examples/rules/ui--button-size.json).
+
+### Passing
+
+`src/features/ui/nodes/action_button_node.gd`
+
+```gdscript
+class_name ActionButtonNode
+extends Button
+
+func _ready() -> void:
+	custom_minimum_size = Vector2(160, 56)
+```
+
+### Failing
+
+`src/features/ui/nodes/action_button_node.gd`
+
+```gdscript
+class_name ActionButtonNode
+extends Button
+
+func _ready() -> void:
+	custom_minimum_size = Vector2(160, 32)
+```
+
+## ui/button-type
+
+Button StyleBox shapes, custom button types, border uniformity, border widths, and corner radii must match configured standards.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `allowed_types`, `uniform_border`, `allowed_border_widths`, `max_corner_radius`, `pill_radius_threshold`, `custom_types`.
+
+[Complete executable fixture](../examples/rules/ui--button-type.json).
+
+### Passing
+
+`src/features/ui/nodes/action_button_node.gd`
+
+```gdscript
+class_name ActionButtonNode
+extends Button
+
+func _ready() -> void:
+	var sb := StyleBoxFlat.new()
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	add_theme_stylebox_override("normal", sb)
+```
+
+### Failing
+
+`src/features/ui/nodes/action_button_node.gd`
+
+```gdscript
+class_name ActionButtonNode
+extends Button
+
+func _ready() -> void:
+	var sb := StyleBoxFlat.new()
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(24)
+	add_theme_stylebox_override("normal", sb)
+```
+
+## ui/color-palette
+
+UI colors must belong to the configured UI elements colors list or approved button palette colors and shades.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `elements`, `ui_paths`, `ignore_paths`.
+
+[Complete executable fixture](../examples/rules/ui--color-palette.json).
+
+### Passing
+
+`src/features/ui/nodes/panel_card_node.gd`
+
+```gdscript
+class_name PanelCardNode
+extends PanelContainer
+
+const _TEXT_COLOR := Color("#162039")
+```
+
+### Failing
+
+`src/features/ui/nodes/panel_card_node.gd`
+
+```gdscript
+class_name PanelCardNode
+extends PanelContainer
+
+const _TEXT_COLOR := Color("#ff11aa")
+```
+
+## ui/control-containment
+
+Layout containers and labels mounted inside BaseButtons must synchronize custom_minimum_size via minimum_size_changed or use whitelisted auto-sizing card button components, and draw callbacks must not synchronously mutate layout or theme overrides.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `forbid_unsized_button_children`, `require_minimum_size_sync`, `forbid_pre_mount_size_snapshot`, `forbid_layout_mutation_in_draw`, `allowed_card_components`.
+
+[Complete executable fixture](../examples/rules/ui--control-containment.json).
+
+### Passing
+
+`src/features/ui/nodes/card_row_node.gd`
+
+```gdscript
+class_name CardRowNode
+extends Control
+
+func _ready() -> void:
+	var btn := Button.new()
+	var margin := MarginContainer.new()
+	margin.minimum_size_changed.connect(func() -> void:
+		btn.custom_minimum_size.y = margin.get_combined_minimum_size().y
+	)
+	btn.add_child(margin)
+	add_child(btn)
+```
+
+### Failing
+
+`src/features/ui/nodes/card_row_node.gd`
+
+```gdscript
+class_name CardRowNode
+extends Control
+
+func _ready() -> void:
+	var btn := Button.new()
+	var margin := MarginContainer.new()
+	btn.add_child(margin)
+	add_child(btn)
+```
+
+## ui/font-scale
+
+UI font sizes must belong to the configured discrete typography scale or meet the display hero minimum size.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `allowed_sizes`, `hero_min_size`.
+
+[Complete executable fixture](../examples/rules/ui--font-scale.json).
+
+### Passing
+
+`src/features/ui/nodes/heading_demo_node.gd`
+
+```gdscript
+class_name HeadingDemoNode
+extends Control
+
+func _ready() -> void:
+	var lbl := Label.new()
+	lbl.add_theme_font_size_override("font_size", 28)
+	add_child(lbl)
+```
+
+### Failing
+
+`src/features/ui/nodes/heading_demo_node.gd`
+
+```gdscript
+class_name HeadingDemoNode
+extends Control
+
+func _ready() -> void:
+	var lbl := Label.new()
+	lbl.add_theme_font_size_override("font_size", 27)
+	add_child(lbl)
+```
+
+## ui/input-style
+
+Text input controls (LineEdit, TextEdit, SpinBox) must follow configured height, border, corner radius, focus style, caret color, and reusable component policies.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `min_height`, `max_height`, `height_step`, `uniform_border`, `max_corner_radius`, `require_focus_style`, `forbid_empty_focus`, `require_caret_color`, `allowed_components`, `required_child_helpers`.
+
+[Complete executable fixture](../examples/rules/ui--input-style.json).
+
+### Passing
+
+`src/features/ui/nodes/search_demo_node.gd`
+
+```gdscript
+class_name SearchDemoNode
+extends Control
+
+func _ready() -> void:
+	var edit := LineEdit.new()
+	edit.custom_minimum_size = Vector2(200, 48)
+	add_child(edit)
+```
+
+### Failing
+
+`src/features/ui/nodes/search_demo_node.gd`
+
+```gdscript
+class_name SearchDemoNode
+extends Control
+
+func _ready() -> void:
+	var edit := LineEdit.new()
+	edit.custom_minimum_size = Vector2(200, 36)
+	add_child(edit)
+```
+
+## ui/panel-style
+
+Panel and PanelContainer StyleBoxes must maintain uniform borders, allowed border widths, bounded corner radii, and configured corner details, paddings, and shadows.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `uniform_border`, `allowed_border_widths`, `max_corner_radius`, `pill_radius_threshold`, `allowed_corner_details`, `allowed_paddings`, `allowed_shadow_sizes`, `forbid_inline_stylebox_override`, `allowed_helpers`.
+
+[Complete executable fixture](../examples/rules/ui--panel-style.json).
+
+### Passing
+
+`src/features/ui/nodes/card_panel_node.gd`
+
+```gdscript
+class_name CardPanelNode
+extends Control
+
+func _ready() -> void:
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(12)
+	panel.add_theme_stylebox_override("panel", sb)
+	add_child(panel)
+```
+
+### Failing
+
+`src/features/ui/nodes/card_panel_node.gd`
+
+```gdscript
+class_name CardPanelNode
+extends Control
+
+func _ready() -> void:
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(24)
+	panel.add_theme_stylebox_override("panel", sb)
+	add_child(panel)
+```
+
+## ui/progress-style
+
+ProgressBar and TextureProgressBar controls must follow configured heights, uniform borders, bounded corner radii, and reusable component policies.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `allowed_heights`, `uniform_border`, `max_corner_radius`, `allowed_components`.
+
+[Complete executable fixture](../examples/rules/ui--progress-style.json).
+
+### Passing
+
+`src/features/ui/nodes/meter_demo_node.gd`
+
+```gdscript
+class_name MeterDemoNode
+extends Control
+
+func _ready() -> void:
+	var bar := ProgressBar.new()
+	var sb := StyleBoxFlat.new()
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	bar.add_theme_stylebox_override("fill", sb)
+	add_child(bar)
+```
+
+### Failing
+
+`src/features/ui/nodes/meter_demo_node.gd`
+
+```gdscript
+class_name MeterDemoNode
+extends Control
+
+func _ready() -> void:
+	var bar := ProgressBar.new()
+	var sb := StyleBoxFlat.new()
+	sb.set_corner_radius_all(20)
+	bar.add_theme_stylebox_override("fill", sb)
+	add_child(bar)
+```
+
+## ui/scrollbar-style
+
+ScrollBars and ScrollContainers must follow configured thickness bounds, corner radii, centralized theme overrides, and follow_focus navigation requirements.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `min_thickness`, `max_thickness`, `max_corner_radius`, `forbid_inline_scrollbar_override`, `require_follow_focus`, `allowed_theme_files`.
+
+[Complete executable fixture](../examples/rules/ui--scrollbar-style.json).
+
+### Passing
+
+`src/features/ui/nodes/scroll_demo_node.gd`
+
+```gdscript
+class_name ScrollDemoNode
+extends Control
+
+func _ready() -> void:
+	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
+	add_child(scroll)
+```
+
+### Failing
+
+`src/features/ui/nodes/scroll_demo_node.gd`
+
+```gdscript
+class_name ScrollDemoNode
+extends Control
+
+func _ready() -> void:
+	var scroll := ScrollContainer.new()
+	add_child(scroll)
+```
+
+## ui/separator-style
+
+Dividers must use styled HSeparator/VSeparator controls with allowed thicknesses rather than unstyled separators or ColorRect hairlines.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `allowed_thicknesses`, `forbid_unstyled_separator`, `forbid_color_rect_hairline`, `hairline_max_thickness`, `allowed_components`.
+
+[Complete executable fixture](../examples/rules/ui--separator-style.json).
+
+### Passing
+
+`src/features/ui/nodes/divider_demo_node.gd`
+
+```gdscript
+class_name DividerDemoNode
+extends Control
+
+func _ready() -> void:
+	var sep := HSeparator.new()
+	var line := StyleBoxLine.new()
+	line.thickness = 2
+	sep.add_theme_stylebox_override("separator", line)
+	add_child(sep)
+```
+
+### Failing
+
+`src/features/ui/nodes/divider_demo_node.gd`
+
+```gdscript
+class_name DividerDemoNode
+extends Control
+
+func _ready() -> void:
+	var rule := ColorRect.new()
+	rule.custom_minimum_size = Vector2(0, 2)
+	add_child(rule)
+```
+
+## ui/slider-style
+
+Slider controls (HSlider, VSlider) must follow configured height, track height, corner radius, focus style, and reusable component policies.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `min_height`, `max_height`, `height_step`, `allowed_track_heights`, `max_corner_radius`, `require_focus_style`, `allowed_components`, `required_child_helpers`.
+
+[Complete executable fixture](../examples/rules/ui--slider-style.json).
+
+### Passing
+
+`src/features/ui/nodes/slider_demo_node.gd`
+
+```gdscript
+class_name SliderDemoNode
+extends Control
+
+func _ready() -> void:
+	var slider := HSlider.new()
+	slider.custom_minimum_size = Vector2(200, 48)
+	add_child(slider)
+```
+
+### Failing
+
+`src/features/ui/nodes/slider_demo_node.gd`
+
+```gdscript
+class_name SliderDemoNode
+extends Control
+
+func _ready() -> void:
+	var slider := HSlider.new()
+	slider.custom_minimum_size = Vector2(200, 32)
+	add_child(slider)
+```
+
+## ui/toggle-reusable
+
+Toggle switches, checkboxes, and tab controls must use configured reusable components instead of raw CheckButton, CheckBox, or TabBar instances.
+
+Default: **off**. Levels: off, warn, error.
+
+Options: `forbid_raw_check_controls`, `allowed_components`.
+
+[Complete executable fixture](../examples/rules/ui--toggle-reusable.json).
+
+### Passing
+
+`src/features/ui/nodes/toggle_demo_node.gd`
+
+```gdscript
+class_name ToggleDemoNode
+extends Control
+
+func _ready() -> void:
+	var toggle := JellySwitchNode.new()
+	add_child(toggle)
+```
+
+### Failing
+
+`src/features/ui/nodes/toggle_demo_node.gd`
+
+```gdscript
+class_name ToggleDemoNode
+extends Control
+
+func _ready() -> void:
+	var toggle := CheckButton.new()
+	add_child(toggle)
+```

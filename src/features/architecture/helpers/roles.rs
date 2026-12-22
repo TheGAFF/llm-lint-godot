@@ -38,7 +38,7 @@ impl<'a> BaseIndex<'a> {
         Self { by_class, by_path }
     }
 
-    fn parent(&self, base: &str) -> Option<&'a str> {
+    pub(super) fn parent(&self, base: &str) -> Option<&'a str> {
         let path = base.trim_matches(['\'', '"']).strip_prefix("res://");
         self.by_class
             .get(base)
