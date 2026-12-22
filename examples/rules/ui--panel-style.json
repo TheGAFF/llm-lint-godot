@@ -1,0 +1,25 @@
+{
+  "rule": "ui/panel-style",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/panel-style\" = \"error\"\n",
+      "src/features/ui/nodes/card_panel_node.gd": "class_name CardPanelNode\nextends Control\n\nfunc _ready() -> void:\n\tvar panel := PanelContainer.new()\n\tvar sb := StyleBoxFlat.new()\n\tsb.set_border_width_all(2)\n\tsb.set_corner_radius_all(12)\n\tpanel.add_theme_stylebox_override(\"panel\", sb)\n\tadd_child(panel)\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/panel-style\" = \"error\"\n",
+      "src/features/ui/nodes/card_panel_node.gd": "class_name CardPanelNode\nextends Control\n\nfunc _ready() -> void:\n\tvar panel := PanelContainer.new()\n\tvar sb := StyleBoxFlat.new()\n\tsb.set_border_width_all(2)\n\tsb.set_corner_radius_all(24)\n\tpanel.add_theme_stylebox_override(\"panel\", sb)\n\tadd_child(panel)\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/card_panel_node.gd",
+    "line": 6
+  }
+}

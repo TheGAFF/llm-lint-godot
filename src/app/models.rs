@@ -140,6 +140,7 @@ pub(super) struct AnalysisOptions {
     pub native: Option<NativeOverride>,
     pub report: ReportOptions,
     pub timings: bool,
+    pub no_cache: bool,
     pub git_targets: GitTargetMode,
 }
 

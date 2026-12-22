@@ -3,30 +3,35 @@ use crate::{
     features::{
         architecture::helpers::PRUNED_NAMES,
         configuration::{
-            helpers::{inside, native::system_tool},
+            helpers::{inside, native::system_tool, safe_path},
             models::Project,
         },
     },
-    shared::models::Outcome,
+    shared::models::{Outcome, TargetScope},
 };
-use std::{collections::BTreeSet, path::Path, process::Command};
+use std::{
+    collections::BTreeSet,
+    io::Write,
+    path::Path,
+    process::{Command, Stdio},
+};
 
 pub(super) fn resolve_targets(
     project: &Project,
     explicit_args: &[String],
     mode: &GitTargetMode,
-) -> Outcome<Option<Vec<String>>> {
-    let Some(mut git_paths) = resolve_git_targets(project, mode)? else {
-        return Ok(Some(explicit_args.to_vec()));
+) -> Outcome<Option<TargetScope>> {
+    let Some(mut scope) = resolve_git_targets(project, mode)? else {
+        return Ok(Some(TargetScope::from_paths(explicit_args)));
     };
-    if git_paths.is_empty() && explicit_args.is_empty() {
+    if scope.is_empty() && explicit_args.is_empty() {
         return Ok(None);
     }
-    git_paths.extend(explicit_args.iter().cloned());
-    Ok(Some(git_paths))
+    scope.paths.extend(explicit_args.iter().cloned());
+    Ok(Some(scope))
 }
 
-fn resolve_git_targets(project: &Project, mode: &GitTargetMode) -> Outcome<Option<Vec<String>>> {
+fn resolve_git_targets(project: &Project, mode: &GitTargetMode) -> Outcome<Option<TargetScope>> {
     match mode {
         GitTargetMode::None => Ok(None),
         GitTargetMode::Changed => Ok(Some(collect_changed(project)?)),
@@ -34,7 +39,7 @@ fn resolve_git_targets(project: &Project, mode: &GitTargetMode) -> Outcome<Optio
     }
 }
 
-fn collect_changed(project: &Project) -> Outcome<Vec<String>> {
+fn collect_changed(project: &Project) -> Outcome<TargetScope> {
     let prefix = git_prefix(&project.root)?;
     let raw = git_output(
         &project.root,
@@ -42,10 +47,10 @@ fn collect_changed(project: &Project) -> Outcome<Vec<String>> {
     )
     .map_err(|error| format!("--changed requires a Git repository: {error}"))?;
     let paths = parse_porcelain_z(&raw);
-    Ok(normalize_targets(project, &prefix, paths))
+    Ok(normalize_targets(project, &prefix, paths, &["", "HEAD"]))
 }
 
-fn collect_since(project: &Project, reference: &str) -> Outcome<Vec<String>> {
+fn collect_since(project: &Project, reference: &str) -> Outcome<TargetScope> {
     let prefix = git_prefix(&project.root)?;
     let spec = format!("{reference}^{{commit}}");
     let commit = git_output(
@@ -63,7 +68,7 @@ fn collect_since(project: &Project, reference: &str) -> Outcome<Vec<String>> {
     )?;
     let mut paths = parse_diff_name_status_z(&diff);
     paths.extend(parse_nul_list(&untracked));
-    Ok(normalize_targets(project, &prefix, paths))
+    Ok(normalize_targets(project, &prefix, paths, &[&commit]))
 }
 
 fn git_prefix(root: &Path) -> Outcome<String> {
@@ -141,8 +146,14 @@ fn parse_nul_list(raw: &[u8]) -> Vec<String> {
         .collect()
 }
 
-fn normalize_targets(project: &Project, prefix: &str, raw_paths: Vec<String>) -> Vec<String> {
+fn normalize_targets(
+    project: &Project,
+    prefix: &str,
+    raw_paths: Vec<String>,
+    revisions: &[&str],
+) -> TargetScope {
     let mut resolved = BTreeSet::new();
+    let mut deleted_paths = BTreeSet::new();
     for raw in raw_paths {
         let slash = raw.replace('\\', "/");
         let Some(relative) = slash.strip_prefix(prefix) else {
@@ -152,10 +163,134 @@ fn normalize_targets(project: &Project, prefix: &str, raw_paths: Vec<String>) ->
         if relative.is_empty() || is_ignored(project, relative) {
             continue;
         }
+        if !project.root.join(relative).exists() && safe_path(relative).is_ok() {
+            deleted_paths.insert(relative.to_owned());
+        }
         let target = existing_or_parent(&project.root, relative);
         resolved.insert(target);
     }
-    collapse_ancestors(resolved)
+    let deleted_uids = recover_deleted_uids(&project.root, prefix, &deleted_paths, revisions);
+    TargetScope {
+        paths: collapse_ancestors(resolved),
+        deleted_paths,
+        deleted_uids,
+    }
+}
+
+fn recover_deleted_uids(
+    root: &Path,
+    prefix: &str,
+    deleted_paths: &BTreeSet<String>,
+    revisions: &[&str],
+) -> BTreeSet<String> {
+    let mut queries = Vec::new();
+    let mut input = String::new();
+    for path in deleted_paths {
+        if !has_uid_extension(path) {
+            continue;
+        }
+        for revision in revisions {
+            input.push_str(revision);
+            input.push(':');
+            input.push_str(prefix);
+            input.push_str(path);
+            input.push('\n');
+            queries.push(path.as_str());
+        }
+    }
+    if queries.is_empty() {
+        return BTreeSet::new();
+    }
+    let Ok(raw) = git_cat_file_batch(root, input.as_bytes()) else {
+        return BTreeSet::new();
+    };
+    parse_batch_uids(&raw, &queries)
+}
+
+fn has_uid_extension(path: &str) -> bool {
+    [".uid", ".import", ".tscn", ".tres"]
+        .iter()
+        .any(|suffix| path.ends_with(suffix))
+}
+
+fn git_cat_file_batch(root: &Path, input: &[u8]) -> Outcome<Vec<u8>> {
+    let name = if cfg!(windows) { "git.exe" } else { "git" };
+    let mut child = Command::new(system_tool(name)?)
+        .current_dir(root)
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .args(["cat-file", "--batch"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        drop(stdin.write_all(input));
+    }
+    let output = child.wait_with_output()?;
+    if !output.status.success() {
+        return Err("git cat-file --batch failed".into());
+    }
+    Ok(output.stdout)
+}
+
+fn parse_batch_uids(raw: &[u8], queries: &[&str]) -> BTreeSet<String> {
+    let mut uids = BTreeSet::new();
+    let mut cursor = 0;
+    for path in queries {
+        let Some(newline) = raw[cursor..].iter().position(|&byte| byte == b'\n') else {
+            break;
+        };
+        let header = std::str::from_utf8(&raw[cursor..cursor + newline]).unwrap_or("");
+        cursor += newline + 1;
+        if header.ends_with(" missing") {
+            continue;
+        }
+        let Some(size) = header
+            .rsplit_once(' ')
+            .and_then(|(_, size)| size.parse::<usize>().ok())
+        else {
+            break;
+        };
+        if cursor + size > raw.len() {
+            break;
+        }
+        if let Ok(text) = std::str::from_utf8(&raw[cursor..cursor + size]) {
+            extract_blob_uids(path, text, &mut uids);
+        }
+        cursor = (cursor + size + 1).min(raw.len());
+    }
+    uids
+}
+
+fn extract_blob_uids(path: &str, text: &str, uids: &mut BTreeSet<String>) {
+    if path.ends_with(".uid") {
+        let trimmed = text.trim();
+        if trimmed.starts_with("uid://") {
+            uids.insert(trimmed.to_owned());
+        }
+        return;
+    }
+    if path.ends_with(".import") {
+        for line in text.lines() {
+            if let Some(uid) = line
+                .trim()
+                .strip_prefix("uid=\"")
+                .and_then(|tail| tail.strip_suffix('"'))
+                .filter(|uid| uid.starts_with("uid://"))
+            {
+                uids.insert(uid.to_owned());
+            }
+        }
+        return;
+    }
+    for line in text.lines().filter(|line| line.starts_with("[gd_")) {
+        if let Some((_, tail)) = line.split_once("uid=\"")
+            && let Some((uid, _)) = tail.split_once('"')
+            && uid.starts_with("uid://")
+        {
+            uids.insert(uid.to_owned());
+        }
+    }
 }
 
 fn is_ignored(project: &Project, path: &str) -> bool {

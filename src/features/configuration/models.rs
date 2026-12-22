@@ -1,5 +1,11 @@
 use std::{collections::BTreeMap, path::PathBuf};
 
+pub use super::ui_models::{
+    ChromaRange, GamutFraction, UiButtonMarginSettings, UiButtonOklchSettings,
+    UiButtonPaddingSettings, UiButtonReusableSettings, UiButtonSizeSettings, UiButtonsSettings,
+    UiColorElement, UiColorsSettings, UiCustomButtonType, UiPaddingSpec, UiSettings,
+};
+
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReasonedPath {
@@ -193,6 +199,8 @@ pub struct Settings {
     pub style: BTreeMap<String, usize>,
     pub duplicates: DuplicateSettings,
     pub unused: UnusedSettings,
+    #[serde(skip_serializing_if = "UiSettings::inactive")]
+    pub ui: UiSettings,
     pub gdstyle: Option<NativeTool>,
 }
 
@@ -217,6 +225,7 @@ impl Default for Settings {
             style: BTreeMap::new(),
             duplicates: DuplicateSettings::default(),
             unused: UnusedSettings::default(),
+            ui: UiSettings::default(),
             gdstyle: None,
         }
     }

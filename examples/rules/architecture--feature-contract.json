@@ -1,0 +1,29 @@
+{
+  "rule": "architecture/feature-contract",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version = 1\n",
+      "src/features/combat/combat.feature.toml": "depends_on = [\"inventory\"]\npublic = [\n\t\"services/combat_service.gd\",\n]\n",
+      "src/features/combat/services/combat_service.gd": "class_name CombatService\nextends RefCounted\n",
+      "src/features/inventory/inventory.feature.toml": "depends_on = []\npublic = [\n\t\"services/inventory_service.gd\",\n]\n",
+      "src/features/inventory/services/inventory_service.gd": "class_name InventoryService\nextends RefCounted\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version = 1\n",
+      "src/features/combat/combat.feature.toml": "depends_on = [\"missing_feature\"]\npublic = [\n\t\"services/**\",\n]\n",
+      "src/features/combat/services/combat_service.gd": "class_name CombatService\nextends RefCounted\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/combat/combat.feature.toml",
+    "line": 1
+  }
+}

@@ -15,22 +15,30 @@ use crate::shared::models::{Corpus, Outcome};
 use report::{Report, Subject};
 use std::path::Path;
 
-pub(crate) const USAGE: &str = "references <path-or-uid> [--json] [--config FILE]";
+pub(crate) const USAGE: &str = "references <path-or-uid> [--json] [--no-cache] [--config FILE]";
 
 pub(crate) fn run(args: &[String], config: Option<&Path>) -> Outcome<i32> {
     if matches!(args, [flag] if flag == "--help" || flag == "-h") {
         println!("Usage: godot-llm-lint {USAGE}");
         return Ok(0);
     }
-    let (query, json) = match args {
-        [query] => (query, false),
-        [query, flag] if flag == "--json" => (query, true),
-        [flag, query] if flag == "--json" => (query, true),
-        _ => return Err(format!("Usage: godot-llm-lint {USAGE}").into()),
-    };
-    if query.is_empty() || query.starts_with('-') {
-        return Err(format!("Usage: godot-llm-lint {USAGE}").into());
+    let mut json = false;
+    let mut no_cache = false;
+    let mut query: Option<&str> = None;
+    for arg in args {
+        match arg.as_str() {
+            "--json" if !json => json = true,
+            "--no-cache" if !no_cache => no_cache = true,
+            value if !value.is_empty() && !value.starts_with('-') && query.is_none() => {
+                query = Some(value);
+            }
+            _ => return Err(format!("Usage: godot-llm-lint {USAGE}").into()),
+        }
     }
+    let Some(query) = query else {
+        return Err(format!("Usage: godot-llm-lint {USAGE}").into());
+    };
+    let _ = no_cache;
     let project = discover_settings(&std::env::current_dir()?, config)?;
     let (corpus, trees) = parsed_corpus_for(&project, false)?;
     let subject = subject(&project, &corpus, query)?;

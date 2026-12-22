@@ -28,9 +28,10 @@ pub(in crate::features::architecture::helpers) fn check(
     corpus: &Corpus,
     unused: &BTreeSet<String>,
     targets: &[String],
+    deleted_paths: &BTreeSet<String>,
     dependents: &mut BTreeSet<String>,
     diagnostics: &mut Vec<Diagnostic>,
-) -> Outcome<()> {
+) -> Outcome<Vec<(String, String)>> {
     let mut documents: BTreeMap<String, References> = corpus
         .documents
         .par_iter()
@@ -65,6 +66,7 @@ pub(in crate::features::architecture::helpers) fn check(
         documents,
         checkout: checkout_paths(project)?,
     };
+    let mut broken_targets = Vec::new();
     for (doc, refs) in &index.documents {
         for (line, written, literal) in &refs.targets {
             let Some((path, fragment)) = local_target(doc, written, *literal) else {
@@ -73,9 +75,14 @@ pub(in crate::features::architecture::helpers) fn check(
             let Some(reason) = index.problem(&path, &fragment)? else {
                 continue;
             };
+            let lower = path.to_ascii_lowercase();
+            broken_targets.push((doc.clone(), lower.clone()));
             if targets
                 .iter()
-                .any(|target| inside(&path.to_ascii_lowercase(), &target.to_ascii_lowercase()))
+                .any(|target| inside(&lower, &target.to_ascii_lowercase()))
+                || deleted_paths
+                    .iter()
+                    .any(|deleted| lower == deleted.to_ascii_lowercase())
             {
                 dependents.insert(doc.clone());
             }
@@ -83,7 +90,7 @@ pub(in crate::features::architecture::helpers) fn check(
                 "Use an existing, exactly cased project reference or describe historical evidence in prose"));
         }
     }
-    Ok(())
+    Ok(broken_targets)
 }
 
 struct TargetIndex<'a> {

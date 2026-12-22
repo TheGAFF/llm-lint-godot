@@ -5,6 +5,7 @@ use crate::{
             identifiers::{children, text},
             sources::ScriptTrees,
         },
+        cache::models::{CachedConstEntry, CachedConstKey, CachedFileRow},
         configuration::{
             helpers::magic_literals::{
                 DEFAULT_ALLOWED_NUMBERS, DUPLICATE_CONSTANT, duplicate_constant_options,
@@ -38,10 +39,58 @@ struct ConstEntry<'a> {
     column: usize,
 }
 
+pub(super) fn extract_cached_consts(
+    project: &Project,
+    source: &Source,
+    tree: &tree_sitter::Tree,
+) -> Vec<CachedConstEntry> {
+    if rules::level(
+        &project.settings.rules,
+        &project.settings.overrides,
+        DUPLICATE_CONSTANT,
+        &source.path,
+        "error",
+    ) == "off"
+    {
+        return Vec::new();
+    }
+    let trivial_numbers: BTreeSet<String> = DEFAULT_ALLOWED_NUMBERS
+        .iter()
+        .map(|value| (*value).to_owned())
+        .collect();
+    let options = duplicate_constant_options(
+        &project.settings.rules,
+        &project.settings.overrides,
+        &source.path,
+    );
+    let mut entries = Vec::new();
+    collect_consts(
+        tree.root_node(),
+        source,
+        &trivial_numbers,
+        &options.allowed_strings,
+        &mut entries,
+    );
+    entries
+        .into_iter()
+        .map(|(key, entry)| CachedConstEntry {
+            key: match key {
+                ConstKey::String(val) => CachedConstKey::String(val),
+                ConstKey::Number { name, value } => CachedConstKey::Number { name, value },
+            },
+            name: entry.name,
+            raw_value: entry.raw_value,
+            line: entry.line,
+            column: entry.column,
+        })
+        .collect()
+}
+
 pub(super) fn check(
     project: &Project,
     corpus: &Corpus,
     trees: &ScriptTrees,
+    cached_files: Option<&BTreeMap<String, CachedFileRow>>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let trivial_numbers: BTreeSet<String> = DEFAULT_ALLOWED_NUMBERS
@@ -52,7 +101,37 @@ pub(super) fn check(
         .sources
         .par_iter()
         .filter(|source| source.path.ends_with(".gd"))
-        .map(|source| source_consts(project, source, trees, &trivial_numbers))
+        .map(|source| {
+            if let Some(cached) = cached_files
+                .and_then(|files| files.get(&source.path))
+                .and_then(|row| row.summary.source.as_ref())
+                .map(|(payload, _)| &payload.const_entries)
+            {
+                return cached
+                    .iter()
+                    .map(|item| {
+                        let key = match &item.key {
+                            CachedConstKey::String(val) => ConstKey::String(val.clone()),
+                            CachedConstKey::Number { name, value } => ConstKey::Number {
+                                name: name.clone(),
+                                value: value.clone(),
+                            },
+                        };
+                        (
+                            key,
+                            ConstEntry {
+                                source,
+                                name: item.name.clone(),
+                                raw_value: item.raw_value.clone(),
+                                line: item.line,
+                                column: item.column,
+                            },
+                        )
+                    })
+                    .collect();
+            }
+            source_consts(project, source, trees, &trivial_numbers)
+        })
         .collect();
     let mut groups: BTreeMap<ConstKey, Vec<ConstEntry<'_>>> = BTreeMap::new();
     for entries in per_source {

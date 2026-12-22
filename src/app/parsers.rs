@@ -40,6 +40,7 @@ pub(super) fn parse_analysis_options(
     let duplicate_warnings = parse_duplicate_warnings(command, format, args)?;
     let filter = parse_filters(command, format, args)?;
     let timings = take_flag(args, "--timings", command != "sync")?;
+    let no_cache = take_flag(args, "--no-cache", command != "sync")?;
     let git_targets = parse_git_targets(command, args)?;
     Ok(AnalysisOptions {
         doc_baseline,
@@ -50,6 +51,7 @@ pub(super) fn parse_analysis_options(
             duplicate_warnings,
         },
         timings,
+        no_cache,
         git_targets,
     })
 }

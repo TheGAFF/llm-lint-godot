@@ -1,0 +1,32 @@
+{
+  "rule": "architecture/feature-private-access",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version = 1\n\n[rules]\n\"architecture/feature-private-access\" = \"error\"\n",
+      "src/features/combat/combat.feature.toml": "depends_on = [\"inventory\"]\npublic = [\n\t\"services/combat_service.gd\",\n]\n",
+      "src/features/combat/services/combat_service.gd": "class_name CombatService\nextends RefCounted\n\nstatic func count_slots() -> int:\n\treturn InventoryService.max_slots()\n",
+      "src/features/inventory/inventory.feature.toml": "depends_on = []\npublic = [\n\t\"services/inventory_service.gd\",\n]\n",
+      "src/features/inventory/services/inventory_service.gd": "class_name InventoryService\nextends RefCounted\n\nstatic func max_slots() -> int:\n\treturn 8\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version = 1\n\n[rules]\n\"architecture/feature-private-access\" = \"error\"\n",
+      "src/features/combat/combat.feature.toml": "depends_on = [\"inventory\"]\npublic = [\n\t\"services/combat_service.gd\",\n]\n",
+      "src/features/combat/services/combat_service.gd": "class_name CombatService\nextends RefCounted\n\nstatic func count_slots() -> int:\n\treturn InventoryCacheHelpers.raw_slot_limit()\n",
+      "src/features/inventory/inventory.feature.toml": "depends_on = []\npublic = [\n\t\"services/inventory_service.gd\",\n]\n",
+      "src/features/inventory/services/inventory_service.gd": "class_name InventoryService\nextends RefCounted\n\nstatic func max_slots() -> int:\n\treturn InventoryCacheHelpers.raw_slot_limit()\n",
+      "src/features/inventory/helpers/inventory_cache_helpers.gd": "class_name InventoryCacheHelpers\nextends RefCounted\n\nstatic func raw_slot_limit() -> int:\n\treturn 8\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/combat/services/combat_service.gd",
+    "line": 5
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "rule": "accessibility/min-font-size",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules.\"accessibility/min-font-size\"]\nlevel = \"error\"\noptions = { minSize = 22 }\n",
+      "src/features/ui/nodes/dialog_card_node.gd": "class_name DialogCardNode\nextends Control\n\nconst _BODY_FONT_SIZE: int = 24\n\nfunc _ready() -> void:\n\tvar caption := Label.new()\n\tcaption.add_theme_font_size_override(\"font_size\", _BODY_FONT_SIZE)\n\tadd_child(caption)\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules.\"accessibility/min-font-size\"]\nlevel = \"error\"\noptions = { minSize = 22 }\n",
+      "src/features/ui/nodes/dialog_card_node.gd": "class_name DialogCardNode\nextends Control\n\nconst _BODY_FONT_SIZE: int = 16\n\nfunc _ready() -> void:\n\tvar caption := Label.new()\n\tcaption.add_theme_font_size_override(\"font_size\", _BODY_FONT_SIZE)\n\tadd_child(caption)\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/dialog_card_node.gd",
+    "line": 8
+  }
+}

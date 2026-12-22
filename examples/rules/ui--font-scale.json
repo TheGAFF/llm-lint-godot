@@ -1,0 +1,25 @@
+{
+  "rule": "ui/font-scale",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/font-scale\" = \"error\"\n",
+      "src/features/ui/nodes/heading_demo_node.gd": "class_name HeadingDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar lbl := Label.new()\n\tlbl.add_theme_font_size_override(\"font_size\", 28)\n\tadd_child(lbl)\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/font-scale\" = \"error\"\n",
+      "src/features/ui/nodes/heading_demo_node.gd": "class_name HeadingDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar lbl := Label.new()\n\tlbl.add_theme_font_size_override(\"font_size\", 27)\n\tadd_child(lbl)\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/heading_demo_node.gd",
+    "line": 6
+  }
+}

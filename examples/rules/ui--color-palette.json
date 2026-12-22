@@ -1,0 +1,25 @@
+{
+  "rule": "ui/color-palette",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[ui.colors]\nelements = [\n  { name = \"ink\", hex = \"#162039\", roles = [\"text\", \"border\"] },\n  { name = \"cream\", hex = \"#fff9dc\", roles = [\"surface\"] },\n]\nui_paths = [\"src/features/ui/**\"]\n\n[rules]\n\"ui/color-palette\" = \"error\"\n",
+      "src/features/ui/nodes/panel_card_node.gd": "class_name PanelCardNode\nextends PanelContainer\n\nconst _TEXT_COLOR := Color(\"#162039\")\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[ui.colors]\nelements = [\n  { name = \"ink\", hex = \"#162039\", roles = [\"text\", \"border\"] },\n  { name = \"cream\", hex = \"#fff9dc\", roles = [\"surface\"] },\n]\nui_paths = [\"src/features/ui/**\"]\n\n[rules]\n\"ui/color-palette\" = \"error\"\n",
+      "src/features/ui/nodes/panel_card_node.gd": "class_name PanelCardNode\nextends PanelContainer\n\nconst _TEXT_COLOR := Color(\"#ff11aa\")\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/panel_card_node.gd",
+    "line": 4
+  }
+}

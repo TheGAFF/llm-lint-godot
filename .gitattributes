@@ -1,3 +1,6 @@
 docs/rules.md text eol=lf
 examples/quickstart/** text eol=lf
 policy/rule-examples.json text eol=lf
+
+.ci/** text eol=lf
+ci.ps1 text eol=lf

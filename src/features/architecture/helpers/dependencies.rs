@@ -10,14 +10,116 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-pub fn check_dependencies(project: &Project, corpus: &Corpus, diagnostics: &mut Vec<Diagnostic>) {
+pub(super) struct DependencyEdge<'a> {
+    pub source: &'a Source,
+    pub target_path: String,
+    pub target_owner: String,
+    pub target_layer: String,
+    pub target_testing: bool,
+    pub line: usize,
+    pub column: usize,
+    pub item: String,
+}
+
+struct EdgeCollector<'a> {
+    edges: Vec<DependencyEdge<'a>>,
+    seen: BTreeSet<(&'a str, usize, String)>,
+}
+
+impl<'a> EdgeCollector<'a> {
+    fn new() -> Self {
+        Self {
+            edges: Vec::new(),
+            seen: BTreeSet::new(),
+        }
+    }
+
+    fn record(
+        &mut self,
+        source: &'a Source,
+        target: &Source,
+        line: usize,
+        column: usize,
+        item: &str,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        check_direction(source, target, line, column, item, diagnostics);
+        if source.path == target.path {
+            return;
+        }
+        if self
+            .seen
+            .insert((source.path.as_str(), line, target.path.clone()))
+        {
+            self.edges.push(DependencyEdge {
+                source,
+                target_path: target.path.clone(),
+                target_owner: target.owner.clone(),
+                target_layer: target.layer.clone(),
+                target_testing: target.testing,
+                line,
+                column,
+                item: item.to_owned(),
+            });
+        }
+    }
+}
+
+pub(super) fn check_dependencies<'a>(
+    project: &Project,
+    corpus: &'a Corpus,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Vec<DependencyEdge<'a>> {
     let sources: BTreeMap<_, _> = corpus
         .sources
         .iter()
         .chain(&corpus.excluded_sources)
         .map(|source| (source.path.as_str(), source))
         .collect();
-    let mut classes: BTreeMap<&str, &Source> = BTreeMap::new();
+    let classes = collect_classes(corpus, &sources, diagnostics);
+    let mut used = BTreeSet::new();
+    let mut collector = EdgeCollector::new();
+    for source in &corpus.sources {
+        for reference in &source.references {
+            if reference.dynamic {
+                check_dynamic(
+                    project,
+                    corpus,
+                    source,
+                    reference,
+                    &sources,
+                    &mut collector,
+                    diagnostics,
+                    &mut used,
+                );
+            } else {
+                check_reference(
+                    project,
+                    corpus,
+                    source,
+                    reference,
+                    &sources,
+                    &mut collector,
+                    diagnostics,
+                );
+            }
+        }
+        for (name, line, column) in &source.class_uses {
+            if let Some(target) = classes.get(name.as_str()) {
+                collector.record(source, target, *line, *column, name, diagnostics);
+            }
+        }
+    }
+    report_stale_dynamic_loads(project, &used, diagnostics);
+    collector.edges
+}
+
+fn collect_classes<'a>(
+    corpus: &'a Corpus,
+    sources: &BTreeMap<&'a str, &'a Source>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> BTreeMap<&'a str, &'a Source> {
+    let mut classes: BTreeMap<&'a str, &'a Source> = BTreeMap::new();
     for source in corpus.sources.iter().chain(&corpus.excluded_sources) {
         if let Some(name) = &source.class_name
             && let Some(previous) = classes.insert(name, source)
@@ -33,7 +135,6 @@ pub fn check_dependencies(project: &Project, corpus: &Corpus, diagnostics: &mut 
             ));
         }
     }
-    let mut used = BTreeSet::new();
     if let Some(project_source) = sources.get("project.godot") {
         for reference in &project_source.references {
             if let Some(name) = reference.item.strip_prefix("autoload:")
@@ -53,28 +154,14 @@ pub fn check_dependencies(project: &Project, corpus: &Corpus, diagnostics: &mut 
             }
         }
     }
-    for source in &corpus.sources {
-        for reference in &source.references {
-            if reference.dynamic {
-                check_dynamic(
-                    project,
-                    corpus,
-                    source,
-                    reference,
-                    &sources,
-                    diagnostics,
-                    &mut used,
-                );
-            } else {
-                check_reference(project, corpus, source, reference, &sources, diagnostics);
-            }
-        }
-        for (name, line, column) in &source.class_uses {
-            if let Some(target) = classes.get(name.as_str()) {
-                check_direction(source, target, *line, *column, name, diagnostics);
-            }
-        }
-    }
+    classes
+}
+
+fn report_stale_dynamic_loads(
+    project: &Project,
+    used: &BTreeSet<usize>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
     for (index, entry) in project.settings.dynamic_loads.iter().enumerate() {
         if !used.contains(&index) {
             diagnostics.push(issue(
@@ -90,12 +177,17 @@ pub fn check_dependencies(project: &Project, corpus: &Corpus, diagnostics: &mut 
     }
 }
 
-fn check_dynamic(
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Internal dynamic-load checker threads resolved corpus tables and edge collector"
+)]
+fn check_dynamic<'a>(
     project: &Project,
-    corpus: &Corpus,
-    source: &Source,
+    corpus: &'a Corpus,
+    source: &'a Source,
     reference: &Reference,
-    sources: &BTreeMap<&str, &Source>,
+    sources: &BTreeMap<&'a str, &'a Source>,
+    collector: &mut EdgeCollector<'a>,
     diagnostics: &mut Vec<Diagnostic>,
     used: &mut BTreeSet<usize>,
 ) {
@@ -149,7 +241,7 @@ fn check_dynamic(
                 && declaration.matches_extension(path)
                 && let Some(target) = sources.get(path.as_str())
             {
-                check_direction(
+                collector.record(
                     source,
                     target,
                     reference.line,
@@ -162,12 +254,13 @@ fn check_dynamic(
     }
 }
 
-fn check_reference(
+fn check_reference<'a>(
     project: &Project,
-    corpus: &Corpus,
-    source: &Source,
+    corpus: &'a Corpus,
+    source: &'a Source,
     reference: &Reference,
-    sources: &BTreeMap<&str, &Source>,
+    sources: &BTreeMap<&'a str, &'a Source>,
+    collector: &mut EdgeCollector<'a>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let target = if let Some(path) = reference.target.strip_prefix("res://") {
@@ -209,7 +302,7 @@ fn check_reference(
             .take_while(|(path, _)| path.starts_with(target.as_str()))
         {
             if inside(path, &target) {
-                check_direction(
+                collector.record(
                     source,
                     target_source,
                     reference.line,
@@ -220,7 +313,7 @@ fn check_reference(
             }
         }
     } else if let Some(target) = sources.get(target.as_str()) {
-        check_direction(
+        collector.record(
             source,
             target,
             reference.line,
@@ -232,7 +325,7 @@ fn check_reference(
         let mut target_source =
             crate::features::parsing::parsers::parse_text(&target, String::new());
         super::sources::identity(project, &mut target_source);
-        check_direction(
+        collector.record(
             source,
             &target_source,
             reference.line,
@@ -262,7 +355,14 @@ fn check_direction(
             && !["editor", "tooling"].contains(&source.layer.as_str())
             && ["editor", "tooling"].contains(&target.layer.as_str()));
     if forbidden {
-        diagnostics.push(issue(&source.path, line, column, "architecture/dependency-direction", item,
-            &target.path, "shared -> shared; features -> shared/features; runtime cannot load testing/editor/tooling"));
+        diagnostics.push(issue(
+            &source.path,
+            line,
+            column,
+            "architecture/dependency-direction",
+            item,
+            &target.path,
+            "shared -> shared; features -> shared/features; runtime cannot load testing/editor/tooling",
+        ));
     }
 }

@@ -1,0 +1,25 @@
+{
+  "rule": "ui/separator-style",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/separator-style\" = \"error\"\n",
+      "src/features/ui/nodes/divider_demo_node.gd": "class_name DividerDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar sep := HSeparator.new()\n\tvar line := StyleBoxLine.new()\n\tline.thickness = 2\n\tsep.add_theme_stylebox_override(\"separator\", line)\n\tadd_child(sep)\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/separator-style\" = \"error\"\n",
+      "src/features/ui/nodes/divider_demo_node.gd": "class_name DividerDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar rule := ColorRect.new()\n\trule.custom_minimum_size = Vector2(0, 2)\n\tadd_child(rule)\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/divider_demo_node.gd",
+    "line": 6
+  }
+}

@@ -1,4 +1,44 @@
 {
+  "accessibility/focus-indicator": {
+    "failing": {
+      "code": "class_name FocusDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar edit := LineEdit.new()\n\tvar focus := StyleBoxEmpty.new()\n\tedit.add_theme_stylebox_override(\"focus\", focus)\n\tadd_child(edit)",
+      "path": "src/features/ui/nodes/focus_demo_node.gd"
+    },
+    "passing": {
+      "code": "class_name FocusDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar edit := LineEdit.new()\n\tvar focus := StyleBoxFlat.new()\n\tfocus.draw_center = false\n\tfocus.set_border_width_all(4)\n\tfocus.border_color = Color(\"#0088ff\")\n\tedit.add_theme_stylebox_override(\"focus\", focus)\n\tadd_child(edit)",
+      "path": "src/features/ui/nodes/focus_demo_node.gd"
+    }
+  },
+  "accessibility/min-contrast": {
+    "failing": {
+      "code": "class_name ActionCardNode\nextends Control\n\nfunc _ready() -> void:\n\tvar button := Button.new()\n\tvar normal := StyleBoxFlat.new()\n\tnormal.bg_color = Color(\"#dfba3b\")\n\tbutton.add_theme_stylebox_override(\"normal\", normal)\n\tbutton.add_theme_color_override(\"font_color\", Color(\"#fffdf2\"))\n\tadd_child(button)",
+      "path": "src/features/ui/nodes/action_card_node.gd"
+    },
+    "passing": {
+      "code": "class_name ActionCardNode\nextends Control\n\nfunc _ready() -> void:\n\tvar button := Button.new()\n\tvar normal := StyleBoxFlat.new()\n\tnormal.bg_color = Color(\"#dfba3b\")\n\tbutton.add_theme_stylebox_override(\"normal\", normal)\n\tbutton.add_theme_color_override(\"font_color\", Color(\"#162039\"))\n\tadd_child(button)",
+      "path": "src/features/ui/nodes/action_card_node.gd"
+    }
+  },
+  "accessibility/min-font-size": {
+    "failing": {
+      "code": "class_name DialogCardNode\nextends Control\n\nconst _BODY_FONT_SIZE: int = 16\n\nfunc _ready() -> void:\n\tvar caption := Label.new()\n\tcaption.add_theme_font_size_override(\"font_size\", _BODY_FONT_SIZE)\n\tadd_child(caption)",
+      "path": "src/features/ui/nodes/dialog_card_node.gd"
+    },
+    "passing": {
+      "code": "class_name DialogCardNode\nextends Control\n\nconst _BODY_FONT_SIZE: int = 24\n\nfunc _ready() -> void:\n\tvar caption := Label.new()\n\tcaption.add_theme_font_size_override(\"font_size\", _BODY_FONT_SIZE)\n\tadd_child(caption)",
+      "path": "src/features/ui/nodes/dialog_card_node.gd"
+    }
+  },
+  "accessibility/min-touch-target": {
+    "failing": {
+      "code": "class_name TouchDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar slider := HSlider.new()\n\tslider.custom_minimum_size = Vector2(200, 32)\n\tadd_child(slider)",
+      "path": "src/features/ui/nodes/touch_demo_node.gd"
+    },
+    "passing": {
+      "code": "class_name TouchDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar slider := HSlider.new()\n\tslider.custom_minimum_size = Vector2(200, 48)\n\tadd_child(slider)",
+      "path": "src/features/ui/nodes/touch_demo_node.gd"
+    }
+  },
   "architecture/asset-collision": {
     "failing": {
       "code": "",
@@ -109,6 +149,16 @@
       "path": "src/shared/mappers.gd"
     }
   },
+  "architecture/dependency-cycle": {
+    "failing": {
+      "code": "depends_on = [\"inventory\"]\npublic = [\n\t\"services/combat_service.gd\",\n]",
+      "path": "src/features/combat/combat.feature.toml"
+    },
+    "passing": {
+      "code": "depends_on = [\"inventory\"]\npublic = [\n\t\"services/combat_service.gd\",\n]",
+      "path": "src/features/combat/combat.feature.toml"
+    }
+  },
   "architecture/dependency-direction": {
     "failing": {
       "code": "extends RefCounted\nconst TEST = preload(\"res://src/features/run/testing/fixture.gd\")",
@@ -117,6 +167,16 @@
     "passing": {
       "code": "# reason:\n# gdstyle:ignore=quality/type-hint\nextends RefCounted",
       "path": "src/shared/helpers/value_helpers.gd"
+    }
+  },
+  "architecture/dependency-stale": {
+    "failing": {
+      "code": "depends_on = [\n\t\"inventory\",\n]\npublic = [\n\t\"services/combat_service.gd\",\n]",
+      "path": "src/features/combat/combat.feature.toml"
+    },
+    "passing": {
+      "code": "depends_on = [\"inventory\"]\npublic = [\n\t\"services/combat_service.gd\",\n]",
+      "path": "src/features/combat/combat.feature.toml"
     }
   },
   "architecture/dictionary-contract": {
@@ -279,6 +339,36 @@
       "path": "src/features/run/models/run_model.gd"
     }
   },
+  "architecture/feature-contract": {
+    "failing": {
+      "code": "depends_on = [\"missing_feature\"]\npublic = [\n\t\"services/**\",\n]",
+      "path": "src/features/combat/combat.feature.toml"
+    },
+    "passing": {
+      "code": "depends_on = [\"inventory\"]\npublic = [\n\t\"services/combat_service.gd\",\n]",
+      "path": "src/features/combat/combat.feature.toml"
+    }
+  },
+  "architecture/feature-dependency": {
+    "failing": {
+      "code": "class_name CombatService\nextends RefCounted\n\nstatic func count_slots() -> int:\n\treturn InventoryService.max_slots()",
+      "path": "src/features/combat/services/combat_service.gd"
+    },
+    "passing": {
+      "code": "class_name CombatService\nextends RefCounted\n\nstatic func count_slots() -> int:\n\treturn InventoryService.max_slots()",
+      "path": "src/features/combat/services/combat_service.gd"
+    }
+  },
+  "architecture/feature-fan-out": {
+    "failing": {
+      "code": "depends_on = [\"inventory\", \"loot\"]\npublic = [\n\t\"services/combat_service.gd\",\n]",
+      "path": "src/features/combat/combat.feature.toml"
+    },
+    "passing": {
+      "code": "depends_on = [\"inventory\"]\npublic = [\n\t\"services/combat_service.gd\",\n]",
+      "path": "src/features/combat/combat.feature.toml"
+    }
+  },
   "architecture/feature-layout": {
     "failing": {
       "code": "extends Node",
@@ -287,6 +377,16 @@
     "passing": {
       "code": "# reason:\n# gdstyle:ignore=quality/type-hint\nextends RefCounted",
       "path": "src/shared/helpers/value_helpers.gd"
+    }
+  },
+  "architecture/feature-private-access": {
+    "failing": {
+      "code": "class_name CombatService\nextends RefCounted\n\nstatic func count_slots() -> int:\n\treturn InventoryCacheHelpers.raw_slot_limit()",
+      "path": "src/features/combat/services/combat_service.gd"
+    },
+    "passing": {
+      "code": "class_name CombatService\nextends RefCounted\n\nstatic func count_slots() -> int:\n\treturn InventoryService.max_slots()",
+      "path": "src/features/combat/services/combat_service.gd"
     }
   },
   "architecture/file-name": {
@@ -499,6 +599,16 @@
       "path": "src/shared/portraits/leaf_icon.png"
     }
   },
+  "architecture/unused-file": {
+    "failing": {
+      "code": "class_name DamageService\nextends RefCounted\n\nstatic func apply_hit() -> int:\n\treturn 1",
+      "path": "src/features/combat/services/damage_service.gd"
+    },
+    "passing": {
+      "code": "class_name DamageService\nextends RefCounted\n\nstatic func apply_hit() -> int:\n\treturn 1",
+      "path": "src/features/combat/services/damage_service.gd"
+    }
+  },
   "architecture/utility-state": {
     "failing": {
       "code": "extends RefCounted\nvar count: int = 0\nfunc read() -> int:\n\treturn count",
@@ -567,6 +677,176 @@
     "passing": {
       "code": "extends RefCounted\nstatic func get_value() -> int:\n\treturn 1",
       "path": "src/shared/queries/value_query.gd"
+    }
+  },
+  "ui/badge-style": {
+    "failing": {
+      "code": "class_name BadgeDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar badge := Label.new()\n\tvar sb := StyleBoxFlat.new()\n\tsb.set_border_width_all(2)\n\tsb.set_corner_radius_all(24)\n\tbadge.add_theme_stylebox_override(\"normal\", sb)\n\tadd_child(badge)",
+      "path": "src/features/ui/nodes/badge_demo_node.gd"
+    },
+    "passing": {
+      "code": "class_name BadgeDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar badge := Label.new()\n\tvar sb := StyleBoxFlat.new()\n\tsb.set_border_width_all(2)\n\tsb.set_corner_radius_all(8)\n\tbadge.add_theme_stylebox_override(\"normal\", sb)\n\tadd_child(badge)",
+      "path": "src/features/ui/nodes/badge_demo_node.gd"
+    }
+  },
+  "ui/button-color": {
+    "failing": {
+      "code": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tvar sb := StyleBoxFlat.new()\n\tsb.bg_color = Color(\"#ff00ff\")\n\tadd_theme_stylebox_override(\"normal\", sb)",
+      "path": "src/features/ui/nodes/action_button_node.gd"
+    },
+    "passing": {
+      "code": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tvar sb := StyleBoxFlat.new()\n\tsb.bg_color = Color(\"#52e7aa\")\n\tadd_theme_stylebox_override(\"normal\", sb)",
+      "path": "src/features/ui/nodes/action_button_node.gd"
+    }
+  },
+  "ui/button-margin": {
+    "failing": {
+      "code": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tadd_theme_constant_override(\"h_separation\", 5)",
+      "path": "src/features/ui/nodes/action_button_node.gd"
+    },
+    "passing": {
+      "code": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tadd_theme_constant_override(\"h_separation\", 8)",
+      "path": "src/features/ui/nodes/action_button_node.gd"
+    }
+  },
+  "ui/button-padding": {
+    "failing": {
+      "code": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tvar sb := StyleBoxFlat.new()\n\tsb.content_margin_left = 4\n\tsb.content_margin_right = 4\n\tsb.content_margin_top = 2\n\tsb.content_margin_bottom = 2\n\tadd_theme_stylebox_override(\"normal\", sb)",
+      "path": "src/features/ui/nodes/action_button_node.gd"
+    },
+    "passing": {
+      "code": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tvar sb := StyleBoxFlat.new()\n\tsb.content_margin_left = 16\n\tsb.content_margin_right = 16\n\tsb.content_margin_top = 10\n\tsb.content_margin_bottom = 10\n\tadd_theme_stylebox_override(\"normal\", sb)",
+      "path": "src/features/ui/nodes/action_button_node.gd"
+    }
+  },
+  "ui/button-reusable": {
+    "failing": {
+      "code": "class_name MenuPanelNode\nextends Control\n\nfunc _ready() -> void:\n\tvar play := Button.new()\n\tadd_child(play)",
+      "path": "src/features/ui/nodes/menu_panel_node.gd"
+    },
+    "passing": {
+      "code": "class_name MenuPanelNode\nextends Control\n\nfunc _ready() -> void:\n\tvar play := PrimaryButtonNode.new()\n\tadd_child(play)",
+      "path": "src/features/ui/nodes/menu_panel_node.gd"
+    }
+  },
+  "ui/button-size": {
+    "failing": {
+      "code": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tcustom_minimum_size = Vector2(160, 32)",
+      "path": "src/features/ui/nodes/action_button_node.gd"
+    },
+    "passing": {
+      "code": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tcustom_minimum_size = Vector2(160, 56)",
+      "path": "src/features/ui/nodes/action_button_node.gd"
+    }
+  },
+  "ui/button-type": {
+    "failing": {
+      "code": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tvar sb := StyleBoxFlat.new()\n\tsb.set_border_width_all(2)\n\tsb.set_corner_radius_all(24)\n\tadd_theme_stylebox_override(\"normal\", sb)",
+      "path": "src/features/ui/nodes/action_button_node.gd"
+    },
+    "passing": {
+      "code": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tvar sb := StyleBoxFlat.new()\n\tsb.set_border_width_all(2)\n\tsb.set_corner_radius_all(8)\n\tadd_theme_stylebox_override(\"normal\", sb)",
+      "path": "src/features/ui/nodes/action_button_node.gd"
+    }
+  },
+  "ui/color-palette": {
+    "failing": {
+      "code": "class_name PanelCardNode\nextends PanelContainer\n\nconst _TEXT_COLOR := Color(\"#ff11aa\")",
+      "path": "src/features/ui/nodes/panel_card_node.gd"
+    },
+    "passing": {
+      "code": "class_name PanelCardNode\nextends PanelContainer\n\nconst _TEXT_COLOR := Color(\"#162039\")",
+      "path": "src/features/ui/nodes/panel_card_node.gd"
+    }
+  },
+  "ui/control-containment": {
+    "failing": {
+      "code": "class_name CardRowNode\nextends Control\n\nfunc _ready() -> void:\n\tvar btn := Button.new()\n\tvar margin := MarginContainer.new()\n\tbtn.add_child(margin)\n\tadd_child(btn)",
+      "path": "src/features/ui/nodes/card_row_node.gd"
+    },
+    "passing": {
+      "code": "class_name CardRowNode\nextends Control\n\nfunc _ready() -> void:\n\tvar btn := Button.new()\n\tvar margin := MarginContainer.new()\n\tmargin.minimum_size_changed.connect(func() -> void:\n\t\tbtn.custom_minimum_size.y = margin.get_combined_minimum_size().y\n\t)\n\tbtn.add_child(margin)\n\tadd_child(btn)",
+      "path": "src/features/ui/nodes/card_row_node.gd"
+    }
+  },
+  "ui/font-scale": {
+    "failing": {
+      "code": "class_name HeadingDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar lbl := Label.new()\n\tlbl.add_theme_font_size_override(\"font_size\", 27)\n\tadd_child(lbl)",
+      "path": "src/features/ui/nodes/heading_demo_node.gd"
+    },
+    "passing": {
+      "code": "class_name HeadingDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar lbl := Label.new()\n\tlbl.add_theme_font_size_override(\"font_size\", 28)\n\tadd_child(lbl)",
+      "path": "src/features/ui/nodes/heading_demo_node.gd"
+    }
+  },
+  "ui/input-style": {
+    "failing": {
+      "code": "class_name SearchDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar edit := LineEdit.new()\n\tedit.custom_minimum_size = Vector2(200, 36)\n\tadd_child(edit)",
+      "path": "src/features/ui/nodes/search_demo_node.gd"
+    },
+    "passing": {
+      "code": "class_name SearchDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar edit := LineEdit.new()\n\tedit.custom_minimum_size = Vector2(200, 48)\n\tadd_child(edit)",
+      "path": "src/features/ui/nodes/search_demo_node.gd"
+    }
+  },
+  "ui/panel-style": {
+    "failing": {
+      "code": "class_name CardPanelNode\nextends Control\n\nfunc _ready() -> void:\n\tvar panel := PanelContainer.new()\n\tvar sb := StyleBoxFlat.new()\n\tsb.set_border_width_all(2)\n\tsb.set_corner_radius_all(24)\n\tpanel.add_theme_stylebox_override(\"panel\", sb)\n\tadd_child(panel)",
+      "path": "src/features/ui/nodes/card_panel_node.gd"
+    },
+    "passing": {
+      "code": "class_name CardPanelNode\nextends Control\n\nfunc _ready() -> void:\n\tvar panel := PanelContainer.new()\n\tvar sb := StyleBoxFlat.new()\n\tsb.set_border_width_all(2)\n\tsb.set_corner_radius_all(12)\n\tpanel.add_theme_stylebox_override(\"panel\", sb)\n\tadd_child(panel)",
+      "path": "src/features/ui/nodes/card_panel_node.gd"
+    }
+  },
+  "ui/progress-style": {
+    "failing": {
+      "code": "class_name MeterDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar bar := ProgressBar.new()\n\tvar sb := StyleBoxFlat.new()\n\tsb.set_corner_radius_all(20)\n\tbar.add_theme_stylebox_override(\"fill\", sb)\n\tadd_child(bar)",
+      "path": "src/features/ui/nodes/meter_demo_node.gd"
+    },
+    "passing": {
+      "code": "class_name MeterDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar bar := ProgressBar.new()\n\tvar sb := StyleBoxFlat.new()\n\tsb.set_border_width_all(2)\n\tsb.set_corner_radius_all(8)\n\tbar.add_theme_stylebox_override(\"fill\", sb)\n\tadd_child(bar)",
+      "path": "src/features/ui/nodes/meter_demo_node.gd"
+    }
+  },
+  "ui/scrollbar-style": {
+    "failing": {
+      "code": "class_name ScrollDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar scroll := ScrollContainer.new()\n\tadd_child(scroll)",
+      "path": "src/features/ui/nodes/scroll_demo_node.gd"
+    },
+    "passing": {
+      "code": "class_name ScrollDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar scroll := ScrollContainer.new()\n\tscroll.follow_focus = true\n\tadd_child(scroll)",
+      "path": "src/features/ui/nodes/scroll_demo_node.gd"
+    }
+  },
+  "ui/separator-style": {
+    "failing": {
+      "code": "class_name DividerDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar rule := ColorRect.new()\n\trule.custom_minimum_size = Vector2(0, 2)\n\tadd_child(rule)",
+      "path": "src/features/ui/nodes/divider_demo_node.gd"
+    },
+    "passing": {
+      "code": "class_name DividerDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar sep := HSeparator.new()\n\tvar line := StyleBoxLine.new()\n\tline.thickness = 2\n\tsep.add_theme_stylebox_override(\"separator\", line)\n\tadd_child(sep)",
+      "path": "src/features/ui/nodes/divider_demo_node.gd"
+    }
+  },
+  "ui/slider-style": {
+    "failing": {
+      "code": "class_name SliderDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar slider := HSlider.new()\n\tslider.custom_minimum_size = Vector2(200, 32)\n\tadd_child(slider)",
+      "path": "src/features/ui/nodes/slider_demo_node.gd"
+    },
+    "passing": {
+      "code": "class_name SliderDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar slider := HSlider.new()\n\tslider.custom_minimum_size = Vector2(200, 48)\n\tadd_child(slider)",
+      "path": "src/features/ui/nodes/slider_demo_node.gd"
+    }
+  },
+  "ui/toggle-reusable": {
+    "failing": {
+      "code": "class_name ToggleDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar toggle := CheckButton.new()\n\tadd_child(toggle)",
+      "path": "src/features/ui/nodes/toggle_demo_node.gd"
+    },
+    "passing": {
+      "code": "class_name ToggleDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar toggle := JellySwitchNode.new()\n\tadd_child(toggle)",
+      "path": "src/features/ui/nodes/toggle_demo_node.gd"
     }
   }
 }

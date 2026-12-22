@@ -1,0 +1,26 @@
+{
+  "rule": "ui/toggle-reusable",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[ui.toggles]\nallowed_components = [\"JellySwitchNode\"]\n\n[rules]\n\"ui/toggle-reusable\" = \"error\"\n",
+      "src/features/ui/nodes/jelly_switch_node.gd": "class_name JellySwitchNode\nextends CheckButton\n",
+      "src/features/ui/nodes/toggle_demo_node.gd": "class_name ToggleDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar toggle := JellySwitchNode.new()\n\tadd_child(toggle)\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/toggle-reusable\" = \"error\"\n",
+      "src/features/ui/nodes/toggle_demo_node.gd": "class_name ToggleDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar toggle := CheckButton.new()\n\tadd_child(toggle)\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/toggle_demo_node.gd",
+    "line": 5
+  }
+}

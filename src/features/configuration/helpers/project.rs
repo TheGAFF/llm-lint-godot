@@ -54,6 +54,7 @@ pub(in crate::features::configuration) fn configuration_validity(
     settings: &Settings,
 ) -> Outcome<()> {
     super::super::rules::rules_validity(&settings.rules, &settings.overrides)?;
+    super::ui::validate_ui_settings(&settings.ui)?;
     crate::features::architecture::helpers::file_roles::validity(&settings.asset_classifications)?;
     crate::features::architecture::helpers::documents::validity(
         &settings.documentation_exclusions,
@@ -103,8 +104,9 @@ pub(in crate::features::configuration) fn configuration_validity(
     let mut exceptions = BTreeSet::new();
     for exception in &settings.exceptions {
         safe_path(&exception.path)?;
-        if !exception.rule.starts_with("architecture/")
+        if !super::rules::is_custom_rule(&exception.rule)
             || crate::features::architecture::helpers::bundles::is_layout_rule(&exception.rule)
+            || exception.rule == super::feature_contracts::FEATURE_CONTRACT
             || exception.item.is_empty()
             || exception.reason.trim().is_empty()
             || !exceptions.insert((&exception.rule, &exception.path, &exception.item))

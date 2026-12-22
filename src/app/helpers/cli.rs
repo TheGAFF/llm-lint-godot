@@ -52,7 +52,7 @@ pub(in crate::app) fn print_help() {
         "Targets: --changed (working tree/untracked) or --since <git-ref> (deleted paths map to nearest existing parent)."
     );
     println!(
-        "Diagnostics: --timings (stderr), --doc-baseline <ref>, --duplicate-warnings production|test|capture|all."
+        "Diagnostics: --timings (stderr), --no-cache, --doc-baseline <ref>, --duplicate-warnings production|test|capture|all."
     );
     println!(
         "Trusted local override for init, check, and lint: --gdstyle-executable PATH [--gdstyle-sha256 DIGEST]"

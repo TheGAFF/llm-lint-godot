@@ -67,6 +67,9 @@ pub fn parent(path: &str) -> &str {
 }
 
 pub fn location(source: &Source) -> usize {
+    if source.text.is_empty() {
+        return source.first_content_line.max(1);
+    }
     source
         .text
         .lines()

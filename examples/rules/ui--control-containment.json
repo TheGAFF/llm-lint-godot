@@ -1,0 +1,25 @@
+{
+  "rule": "ui/control-containment",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/control-containment\" = \"error\"\n",
+      "src/features/ui/nodes/card_row_node.gd": "class_name CardRowNode\nextends Control\n\nfunc _ready() -> void:\n\tvar btn := Button.new()\n\tvar margin := MarginContainer.new()\n\tmargin.minimum_size_changed.connect(func() -> void:\n\t\tbtn.custom_minimum_size.y = margin.get_combined_minimum_size().y\n\t)\n\tbtn.add_child(margin)\n\tadd_child(btn)\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/control-containment\" = \"error\"\n",
+      "src/features/ui/nodes/card_row_node.gd": "class_name CardRowNode\nextends Control\n\nfunc _ready() -> void:\n\tvar btn := Button.new()\n\tvar margin := MarginContainer.new()\n\tbtn.add_child(margin)\n\tadd_child(btn)\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/card_row_node.gd",
+    "line": 7
+  }
+}

@@ -1,19 +1,20 @@
 mod graph;
 pub(crate) use graph::consumers::unused_assets;
 mod inputs;
+pub(crate) use inputs::extract_unused_extra;
 mod release;
 
 use crate::{
     features::{
-        architecture::helpers::{audit_symbols, parsed_corpus_for},
+        architecture::helpers::{audit_symbols, parsed_corpus_cached},
+        cache::models::CacheSession,
         configuration::helpers::{discover_settings, inside, target_paths},
     },
     shared::models::Outcome,
 };
 use std::{cmp::Reverse, collections::BTreeMap, path::Path};
 
-pub(crate) const USAGE: &str =
-    "unused [paths...] [--kind asset|file|function|variable] [--json] [--fail-on-findings]";
+pub(crate) const USAGE: &str = "unused [paths...] [--kind asset|file|function|variable] [--json] [--fail-on-findings] [--no-cache]";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -79,6 +80,7 @@ struct Options {
     paths: Vec<String>,
     json: bool,
     fail: bool,
+    no_cache: bool,
 }
 
 impl Options {
@@ -89,6 +91,7 @@ impl Options {
             match arg {
                 "--json" if !options.json => options.json = true,
                 "--fail-on-findings" if !options.fail => options.fail = true,
+                "--no-cache" if !options.no_cache => options.no_cache = true,
                 "--kind" if options.kind.is_none() => {
                     options.kind = Some(parse_kind(args.next())?);
                 }
@@ -127,8 +130,10 @@ pub(crate) fn run(args: &[String], config: Option<&Path>) -> Outcome<i32> {
         .and_then(std::ffi::OsStr::to_str)
         .unwrap_or("llm-lint.godot.toml");
     let targets = target_paths(&project, &options.paths)?;
-    let (corpus, trees) = parsed_corpus_for(&project, false)?;
-    let graph = graph::Graph::build(&project, &corpus, &trees, config_name)?;
+    let needs_symbol_trees = SYMBOL_KINDS.iter().any(|&kind| options.includes(kind));
+    let mut cache = CacheSession::open(&project, options.no_cache, false);
+    let (corpus, _) = parsed_corpus_cached(&project, Some(&mut cache), false, false, false)?;
+    let graph = graph::Graph::build(&project, &corpus, Some(&cache), config_name)?;
     let mut diagnostics = graph.findings(&options)?;
     let release_exclusions = if options.includes(Kind::Asset) {
         graph.release_advisories(&targets)?
@@ -136,8 +141,11 @@ pub(crate) fn run(args: &[String], config: Option<&Path>) -> Outcome<i32> {
         Vec::new()
     };
     let mut coverage_gaps = graph.gaps;
-    if SYMBOL_KINDS.iter().any(|&kind| options.includes(kind)) {
-        let (symbols, gaps) = audit_symbols(&corpus, &graph.reachable, &project.settings.unused)?;
+    if needs_symbol_trees {
+        let (full_corpus, _) =
+            crate::features::architecture::helpers::parsed_corpus_for(&project, false)?;
+        let (symbols, gaps) =
+            audit_symbols(&full_corpus, &graph.reachable, &project.settings.unused)?;
         diagnostics.extend(symbols);
         coverage_gaps.extend(gaps);
     }
@@ -175,13 +183,16 @@ pub(crate) fn run(args: &[String], config: Option<&Path>) -> Outcome<i32> {
         coverage_gaps,
     };
     report.print(options.json)?;
-    Ok(if !options.fail {
+    let status = if !options.fail {
         0
     } else if !report.coverage_gaps.is_empty() {
         2
     } else {
         i32::from(!report.diagnostics.is_empty())
-    })
+    };
+    drop(report);
+    cache.flush();
+    Ok(status)
 }
 
 impl Report<'_> {

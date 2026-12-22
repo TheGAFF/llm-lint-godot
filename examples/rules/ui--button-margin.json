@@ -1,0 +1,25 @@
+{
+  "rule": "ui/button-margin",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[ui.buttons.margin]\nallowed_expand_margins = [0]\nallowed_icon_separations = [8, 12]\nallowed_container_separations = [8, 12, 16]\n\n[rules]\n\"ui/button-margin\" = \"error\"\n",
+      "src/features/ui/nodes/action_button_node.gd": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tadd_theme_constant_override(\"h_separation\", 8)\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[ui.buttons.margin]\nallowed_expand_margins = [0]\nallowed_icon_separations = [8, 12]\nallowed_container_separations = [8, 12, 16]\n\n[rules]\n\"ui/button-margin\" = \"error\"\n",
+      "src/features/ui/nodes/action_button_node.gd": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tadd_theme_constant_override(\"h_separation\", 5)\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/action_button_node.gd",
+    "line": 5
+  }
+}

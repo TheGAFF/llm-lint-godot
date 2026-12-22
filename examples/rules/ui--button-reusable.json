@@ -1,0 +1,26 @@
+{
+  "rule": "ui/button-reusable",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/button-reusable\" = \"error\"\n",
+      "src/features/ui/nodes/primary_button_node.gd": "class_name PrimaryButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tcustom_minimum_size = Vector2(160, 56)\n",
+      "src/features/ui/nodes/menu_panel_node.gd": "class_name MenuPanelNode\nextends Control\n\nfunc _ready() -> void:\n\tvar play := PrimaryButtonNode.new()\n\tadd_child(play)\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/button-reusable\" = \"error\"\n",
+      "src/features/ui/nodes/menu_panel_node.gd": "class_name MenuPanelNode\nextends Control\n\nfunc _ready() -> void:\n\tvar play := Button.new()\n\tadd_child(play)\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/menu_panel_node.gd",
+    "line": 5
+  }
+}

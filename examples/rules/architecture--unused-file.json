@@ -1,0 +1,30 @@
+{
+  "rule": "architecture/unused-file",
+  "passing": {
+    "args": [],
+    "files": {
+      "llm-lint.godot.toml": "version = 1\n",
+      "project.godot": "config_version=5\n[application]\nrun/main_scene=\"res://src/app/scenes/main_scene.tscn\"\n",
+      "src/app/scenes/main_scene.tscn": "[gd_scene load_steps=2 format=3]\n[ext_resource type=\"Script\" path=\"res://src/app/nodes/main_node.gd\" id=\"1\"]\n[node name=\"Main\" type=\"Node\"]\nscript = ExtResource(\"1\")\n",
+      "src/app/nodes/main_node.gd": "class_name MainNode\nextends Node\n\nfunc _ready() -> void:\n\tDamageService.apply_hit()\n",
+      "src/features/combat/services/damage_service.gd": "class_name DamageService\nextends RefCounted\n\nstatic func apply_hit() -> int:\n\treturn 1\n"
+    },
+    "operation": "architecture"
+  },
+  "failing": {
+    "args": [],
+    "files": {
+      "llm-lint.godot.toml": "version = 1\n",
+      "project.godot": "config_version=5\n[application]\nrun/main_scene=\"res://src/app/scenes/main_scene.tscn\"\n",
+      "src/app/scenes/main_scene.tscn": "[gd_scene format=3]\n[node name=\"Main\" type=\"Node\"]\n",
+      "src/features/combat/services/damage_service.gd": "class_name DamageService\nextends RefCounted\n\nstatic func apply_hit() -> int:\n\treturn 1\n"
+    },
+    "operation": "architecture"
+  },
+  "expected": {
+    "path": "src/features/combat/services/damage_service.gd",
+    "line": 1,
+    "item": "<file>",
+    "severity": "warning"
+  }
+}

@@ -31,6 +31,7 @@ pub(crate) fn source_from_tree(
     include_duplicates: bool,
 ) -> Source {
     let root = tree.root_node();
+    let first_content_line = first_non_comment_line(&text);
     let mut source = Source {
         path: path.into(),
         text: String::new(),
@@ -46,6 +47,10 @@ pub(crate) fn source_from_tree(
         code_lines: code_lines(root, &text),
         instance_state: false,
         native_suppressions: vec![],
+        first_content_line,
+        lint_suppressions: vec![],
+        io_references: vec![],
+        ext_resources: vec![],
     };
     inspect(root, &text, &mut source, "<script>", include_duplicates);
     let mut cursor = root.walk();
@@ -81,10 +86,17 @@ pub(crate) fn source_from_tree(
 
 fn inspect(node: Node<'_>, text: &str, source: &mut Source, item: &str, include_duplicates: bool) {
     if node.kind() == "comment" {
-        if value(node, text).contains("gdstyle:ignore") {
+        let raw = value(node, text);
+        if raw.contains("gdstyle:ignore") {
             source
                 .native_suppressions
-                .push((node.start_position().row + 1, value(node, text).into()));
+                .push((node.start_position().row + 1, raw.into()));
+        }
+        let trimmed = raw.trim_start_matches('#').trim();
+        if trimmed.starts_with("llm-lint-ignore") {
+            source
+                .lint_suppressions
+                .push((node.start_position().row, trimmed.into()));
         }
         return;
     }
@@ -119,6 +131,12 @@ fn inspect(node: Node<'_>, text: &str, source: &mut Source, item: &str, include_
     };
     if node.kind() == "call" || node.kind() == "attribute_call" {
         inspect_load(node, text, source, current);
+        if let Some((_, argument)) = io_call(node, text, false) {
+            let line = node.start_position().row + 1;
+            for target in path_arguments(argument, node, text) {
+                source.io_references.push((line, target));
+            }
+        }
     }
     if node.kind() == "string" {
         let target = unquote(value(node, text));
@@ -346,4 +364,13 @@ pub(crate) fn literal_argument(mut node: Node<'_>) -> Option<Node<'_>> {
             .find(|child| !child.is_extra())?;
     }
     (node.kind() == "string").then_some(node)
+}
+
+pub(crate) fn first_non_comment_line(text: &str) -> usize {
+    text.lines()
+        .position(|line| {
+            let content = line.trim_start();
+            !content.is_empty() && !content.starts_with(['#', ';'])
+        })
+        .map_or(1, |index| index + 1)
 }

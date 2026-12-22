@@ -1,0 +1,25 @@
+{
+  "rule": "ui/input-style",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/input-style\" = \"error\"\n",
+      "src/features/ui/nodes/search_demo_node.gd": "class_name SearchDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar edit := LineEdit.new()\n\tedit.custom_minimum_size = Vector2(200, 48)\n\tadd_child(edit)\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/input-style\" = \"error\"\n",
+      "src/features/ui/nodes/search_demo_node.gd": "class_name SearchDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar edit := LineEdit.new()\n\tedit.custom_minimum_size = Vector2(200, 36)\n\tadd_child(edit)\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/search_demo_node.gd",
+    "line": 6
+  }
+}

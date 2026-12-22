@@ -1,10 +1,24 @@
-use crate::shared::models::{Reference, ReferenceOrigin, Source};
+use super::scripts::first_non_comment_line;
+use crate::{
+    features::parsing::helpers::resource_paths::attribute,
+    shared::models::{Reference, ReferenceOrigin, Source},
+};
 
 pub fn parse_text(path: &str, text: String) -> Source {
     let mut references = Vec::new();
+    let mut ext_resources = Vec::new();
+    let lint_suppressions = extract_serialized_suppressions(path, &text);
+    let first_content_line = first_non_comment_line(&text);
     let mut section = String::new();
     for (index, line) in text.lines().enumerate() {
         let trimmed = line.trim();
+        if trimmed.starts_with("[ext_resource ") {
+            ext_resources.push((
+                index + 1,
+                attribute(trimmed, "uid").map(str::to_owned),
+                attribute(trimmed, "path").map(str::to_owned),
+            ));
+        }
         if trimmed.starts_with('[') {
             section = trimmed.to_owned();
         }
@@ -79,7 +93,40 @@ pub fn parse_text(path: &str, text: String) -> Source {
         code_lines: 0,
         instance_state: false,
         native_suppressions: vec![],
+        first_content_line,
+        lint_suppressions,
+        io_references: vec![],
+        ext_resources,
     }
+}
+
+fn extract_serialized_suppressions(path: &str, text: &str) -> Vec<(usize, String)> {
+    if !path.ends_with(".tres") && !path.ends_with(".tscn") {
+        return Vec::new();
+    }
+    let mut result = Vec::new();
+    let mut quoted = false;
+    let mut escaped = false;
+    for (index, line) in text.lines().enumerate() {
+        if !quoted
+            && let Some(body) = line.trim().strip_prefix(';')
+            && body.trim().starts_with("llm-lint-ignore")
+        {
+            result.push((index, body.trim().into()));
+            continue;
+        }
+        for ch in line.chars() {
+            if ch == ';' && !quoted {
+                break;
+            }
+            if ch == '"' && !escaped {
+                quoted = !quoted;
+            }
+            escaped = ch == '\\' && !escaped;
+        }
+        escaped = false;
+    }
+    result
 }
 
 fn quoted_end(line: &str, start: usize) -> Option<usize> {

@@ -6,7 +6,7 @@ use super::{
 };
 use crate::{
     features::{
-        architecture::helpers::ScriptTrees,
+        cache::models::{CacheSession, CachedFileRow, CachedUnusedExtra},
         configuration::{helpers::inside, models::Project},
     },
     shared::models::{Corpus, Outcome, Reference, Source},
@@ -19,7 +19,7 @@ use std::{
 pub(super) struct Graph<'a> {
     project: &'a Project,
     corpus: &'a Corpus,
-    trees: &'a ScriptTrees,
+    cached_files: Option<&'a BTreeMap<String, CachedFileRow>>,
     files: BTreeSet<&'a str>,
     sources: BTreeMap<&'a str, &'a Source>,
     classes: BTreeMap<&'a str, Vec<&'a str>>,
@@ -32,7 +32,7 @@ pub(super) struct Graph<'a> {
 }
 
 impl<'a> Graph<'a> {
-    fn index(project: &'a Project, corpus: &'a Corpus, trees: &'a ScriptTrees) -> Self {
+    fn index(project: &'a Project, corpus: &'a Corpus, cache: Option<&'a CacheSession>) -> Self {
         let files: BTreeSet<_> = corpus.files.iter().map(String::as_str).collect();
         let sources: BTreeMap<_, _> = corpus
             .sources
@@ -50,7 +50,7 @@ impl<'a> Graph<'a> {
         Self {
             project,
             corpus,
-            trees,
+            cached_files: cache.map(|session| &session.files),
             files,
             sources,
             classes,
@@ -66,10 +66,10 @@ impl<'a> Graph<'a> {
     pub(super) fn build(
         project: &'a Project,
         corpus: &'a Corpus,
-        trees: &'a ScriptTrees,
+        cache: Option<&'a CacheSession>,
         config_name: &str,
     ) -> Outcome<Self> {
-        let mut graph = Self::index(project, corpus, trees);
+        let mut graph = Self::index(project, corpus, cache);
         graph.release_assets = release::load(project, &graph.files)?;
         let runtime = graph.select_roots(config_name)?;
         graph.walk(
@@ -293,7 +293,7 @@ impl<'a> Graph<'a> {
             return Ok(());
         }
         if matches!(extension, "tscn" | "tres" | "escn") {
-            self.external_resources(edges, path, &source.text);
+            self.source_external_resources(edges, source);
         }
         for reference in &source.references {
             if reference.item.starts_with("[ext_resource")
@@ -315,6 +315,23 @@ impl<'a> Graph<'a> {
         Ok(())
     }
 
+    fn source_external_resources(&mut self, edges: &mut BTreeSet<&'a str>, source: &Source) {
+        let path = source.path.as_str();
+        if !source.ext_resources.is_empty() || source.text.is_empty() {
+            for (line, uid, saved) in &source.ext_resources {
+                self.resolve_external_resource(
+                    edges,
+                    path,
+                    *line,
+                    uid.as_deref(),
+                    saved.as_deref(),
+                );
+            }
+        } else {
+            self.external_resources(edges, path, &source.text);
+        }
+    }
+
     fn external_resources(&mut self, edges: &mut BTreeSet<&'a str>, path: &str, text: &str) {
         let headers = text
             .lines()
@@ -334,6 +351,17 @@ impl<'a> Graph<'a> {
     ) {
         let uid = inputs::attribute(header, "uid");
         let saved = inputs::attribute(header, "path");
+        self.resolve_external_resource(edges, path, line, uid, saved);
+    }
+
+    fn resolve_external_resource(
+        &mut self,
+        edges: &mut BTreeSet<&'a str>,
+        path: &str,
+        line: usize,
+        uid: Option<&str>,
+        saved: Option<&str>,
+    ) {
         let uid_path = uid
             .and_then(|uid| self.corpus.uids.get(uid))
             .map(String::as_str);
@@ -354,6 +382,17 @@ impl<'a> Graph<'a> {
 
     fn import_edges(&mut self, path: &str, edges: &mut BTreeSet<&'a str>) -> Outcome<()> {
         let sidecar = format!("{path}.import");
+        if let Some(cached) = self
+            .cached_files
+            .and_then(|files| files.get(&sidecar))
+            .map(|row| &row.summary.unused_extra.import_refs)
+        {
+            let refs = cached.clone();
+            for (line, target) in refs {
+                self.extend_reference(edges, &sidecar, line, &target, "", true);
+            }
+            return Ok(());
+        }
         let text = inputs::read(&self.project.root, &sidecar)?;
         for (line, section, _, value) in inputs::settings(&text) {
             if section != "params" {
@@ -399,8 +438,8 @@ impl<'a> Graph<'a> {
                 );
             }
         }
-        for (line, value) in inputs::script_io(&source.text, self.trees.get(path))? {
-            self.io_reference(source, line, &value, edges);
+        for (line, value) in &source.io_references {
+            self.io_reference(source, *line, value, edges);
         }
         Ok(())
     }
@@ -480,6 +519,14 @@ impl<'a> Graph<'a> {
             .reference_files
             .iter()
             .any(|input| input == path);
+        if let Some(extra) = self
+            .cached_files
+            .and_then(|files| files.get(path))
+            .map(|row| row.summary.unused_extra.clone())
+            && self.apply_cached_text_edges(path, extension, configured, &extra, edges)
+        {
+            return Ok(());
+        }
         match extension {
             "gdshader" | "gdshaderinc" => self.shader_edges(path, edges)?,
             "json" | "gltf" => {
@@ -530,6 +577,45 @@ impl<'a> Graph<'a> {
             }
         }
         Ok(())
+    }
+
+    fn apply_cached_text_edges(
+        &mut self,
+        path: &str,
+        extension: &str,
+        configured: bool,
+        extra: &CachedUnusedExtra,
+        edges: &mut BTreeSet<&'a str>,
+    ) -> bool {
+        match extension {
+            "gdshader" | "gdshaderinc" => {
+                for (line, include) in &extra.shader_includes {
+                    self.extend_reference(edges, path, *line, include, inputs::parent(path), true);
+                }
+                true
+            }
+            "json" | "gltf" => {
+                let Some(json_res) = &extra.json_paths else {
+                    return false;
+                };
+                match json_res {
+                    Ok(values) => self.extra_edges(path, values.iter().map(String::as_str), edges),
+                    Err((line, message)) => {
+                        self.gaps
+                            .push(inputs::file_gap(path, *line, message.clone()));
+                    }
+                }
+                true
+            }
+            _ if inputs::tool_source(path) || configured => {
+                let Some(strings) = &extra.text_strings else {
+                    return false;
+                };
+                self.extra_edges(path, strings.iter().map(String::as_str), edges);
+                true
+            }
+            _ => false,
+        }
     }
 
     fn extra_edges<'b>(

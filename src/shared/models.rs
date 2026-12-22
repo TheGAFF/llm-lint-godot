@@ -1,6 +1,6 @@
 pub type Outcome<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Diagnostic {
     pub severity: String,
     pub path: String,
@@ -14,7 +14,7 @@ pub struct Diagnostic {
     pub document_sources: Option<DocumentSources>,
 }
 
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "baseline", rename_all = "snake_case")]
 pub enum DocumentSources {
     ReviewRecord {
@@ -31,7 +31,7 @@ pub enum DocumentSources {
     },
 }
 
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct SourceChanges {
     pub modified: Vec<String>,
     pub added: Vec<String>,
@@ -39,7 +39,7 @@ pub struct SourceChanges {
     pub declarations_changed: bool,
 }
 
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub struct AssetCoverageGap {
     pub path: String,
     pub line: usize,
@@ -89,7 +89,7 @@ pub struct Function {
     pub blockers: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub enum ReferenceOrigin {
     Literal {
         offset: usize,
@@ -103,14 +103,14 @@ pub enum ReferenceOrigin {
     Serialized,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub enum LoadCallee {
     Load,
     Preload,
     ResourceLoader,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Reference {
     pub origin: ReferenceOrigin,
     pub target: String,
@@ -138,6 +138,10 @@ pub struct Source {
     pub code_lines: usize,
     pub instance_state: bool,
     pub native_suppressions: Vec<(usize, String)>,
+    pub first_content_line: usize,
+    pub lint_suppressions: Vec<(usize, String)>,
+    pub io_references: Vec<(usize, String)>,
+    pub ext_resources: Vec<(usize, Option<String>, Option<String>)>,
 }
 
 #[derive(Debug)]
@@ -150,6 +154,29 @@ pub struct Corpus {
     pub files: std::collections::BTreeSet<String>,
     pub empty_directories: std::collections::BTreeSet<String>,
     pub uids: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct TargetScope {
+    pub paths: Vec<String>,
+    pub deleted_paths: std::collections::BTreeSet<String>,
+    pub deleted_uids: std::collections::BTreeSet<String>,
+}
+
+impl TargetScope {
+    #[must_use]
+    pub fn from_paths(paths: &[String]) -> Self {
+        Self {
+            paths: paths.to_vec(),
+            deleted_paths: std::collections::BTreeSet::new(),
+            deleted_uids: std::collections::BTreeSet::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.paths.is_empty() && self.deleted_paths.is_empty()
+    }
 }
 
 #[derive(Clone, serde::Deserialize)]

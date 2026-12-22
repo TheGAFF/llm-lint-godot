@@ -1,0 +1,25 @@
+{
+  "rule": "ui/badge-style",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/badge-style\" = \"error\"\n",
+      "src/features/ui/nodes/badge_demo_node.gd": "class_name BadgeDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar badge := Label.new()\n\tvar sb := StyleBoxFlat.new()\n\tsb.set_border_width_all(2)\n\tsb.set_corner_radius_all(8)\n\tbadge.add_theme_stylebox_override(\"normal\", sb)\n\tadd_child(badge)\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[rules]\n\"ui/badge-style\" = \"error\"\n",
+      "src/features/ui/nodes/badge_demo_node.gd": "class_name BadgeDemoNode\nextends Control\n\nfunc _ready() -> void:\n\tvar badge := Label.new()\n\tvar sb := StyleBoxFlat.new()\n\tsb.set_border_width_all(2)\n\tsb.set_corner_radius_all(24)\n\tbadge.add_theme_stylebox_override(\"normal\", sb)\n\tadd_child(badge)\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/badge_demo_node.gd",
+    "line": 6
+  }
+}

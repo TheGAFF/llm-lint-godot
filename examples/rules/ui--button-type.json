@@ -1,0 +1,25 @@
+{
+  "rule": "ui/button-type",
+  "passing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[ui.buttons]\nallowed_types = [\"rounded-rect\", \"square\"]\nuniform_border = true\nallowed_border_widths = [0, 2]\nmax_corner_radius = 12\n\n[rules]\n\"ui/button-type\" = \"error\"\n",
+      "src/features/ui/nodes/action_button_node.gd": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tvar sb := StyleBoxFlat.new()\n\tsb.set_border_width_all(2)\n\tsb.set_corner_radius_all(8)\n\tadd_theme_stylebox_override(\"normal\", sb)\n"
+    }
+  },
+  "failing": {
+    "args": [],
+    "operation": "architecture",
+    "files": {
+      "project.godot": "config_version=5\n",
+      "llm-lint.godot.toml": "version=1\n\n[ui.buttons]\nallowed_types = [\"rounded-rect\", \"square\"]\nuniform_border = true\nallowed_border_widths = [0, 2]\nmax_corner_radius = 12\n\n[rules]\n\"ui/button-type\" = \"error\"\n",
+      "src/features/ui/nodes/action_button_node.gd": "class_name ActionButtonNode\nextends Button\n\nfunc _ready() -> void:\n\tvar sb := StyleBoxFlat.new()\n\tsb.set_border_width_all(2)\n\tsb.set_corner_radius_all(24)\n\tadd_theme_stylebox_override(\"normal\", sb)\n"
+    }
+  },
+  "expected": {
+    "path": "src/features/ui/nodes/action_button_node.gd",
+    "line": 5
+  }
+}
